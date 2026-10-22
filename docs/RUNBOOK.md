@@ -17,6 +17,9 @@ make seed                       # demo departments, users, assets (idempotent)
 
 Generate secrets: `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
+Ports: `POSTGRES_PORT` is both the Compose database host port and the port host tools connect to. Redis uses `CAH_REDIS_PORT` and must match the port in `REDIS_URL`.
+The Docker frontend keeps `node_modules` in a named volume outside the source tree, so you can also run `npm ci` on the host at the same time.
+
 ## 2. Running the app
 
 **Option A — everything in Docker** (hot reload via bind mounts):

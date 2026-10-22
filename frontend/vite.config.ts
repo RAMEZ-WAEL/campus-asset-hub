@@ -7,6 +7,8 @@ const apiTarget = process.env.VITE_API_PROXY_TARGET ?? "http://127.0.0.1:8010";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Docker dev keeps the cache outside the bind-mounted source (see docker-compose.yml).
+  cacheDir: process.env.VITE_CACHE_DIR ?? "node_modules/.vite",
   server: {
     host: "127.0.0.1",
     port: Number(process.env.VITE_PORT ?? 5183),

@@ -103,6 +103,7 @@ These were found by running the production configuration (gunicorn + nginx + pro
 * The membership endpoint resolves usernames/emails for managers, which lets a manager confirm that an account exists.
 * Login throttling is per client IP via DRF; a distributed attack would need a WAF or account-level lockout.
 * Inventory tags and serial numbers are unique across the whole university. A staff member who tries a duplicate learns that the value exists somewhere, even in another department. This is accepted: uniqueness across departments is a business requirement.
+* The Compose setup connects the application as the PostgreSQL superuser created by the official image. A superuser can disable the audit trigger or `TRUNCATE` the table. For a real deployment, run the app as a least-privilege role (no DDL, no TRUNCATE on `audit_auditevent`) and ship audit events to external log storage.
 * Email is sent through Django's console backend in development; production SMTP configuration is operator responsibility.
 * No antivirus scanning of uploads (only CSV text is accepted and it is never stored as a file).
 * Department ids in the membership create endpoint are global; a manager learns whether a department id exists via 403 vs 400.

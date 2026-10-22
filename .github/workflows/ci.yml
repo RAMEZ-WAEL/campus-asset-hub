@@ -61,10 +61,15 @@ jobs:
         env: { DJANGO_SETTINGS_MODULE: config.settings.test }
       - name: Tests (PostgreSQL, incl. constraint and concurrency tests)
         run: pytest --cov --cov-report=term-missing:skip-covered
-      - name: Production settings refuse a weak secret
+      - name: Production settings refuse weak or example secrets
         run: |
-          ! DJANGO_SETTINGS_MODULE=config.settings.prod DJANGO_SECRET_KEY=short python manage.py check --deploy
-          ! DJANGO_SETTINGS_MODULE=config.settings.prod DJANGO_SECRET_KEY="$(python -c 'import secrets;print(secrets.token_urlsafe(50))')" python manage.py check --deploy
+          # Note: a bare "! cmd" never fails a step under bash -e, so assert explicitly.
+          if DJANGO_SETTINGS_MODULE=config.settings.prod DJANGO_SECRET_KEY=short python manage.py check --deploy; then
+            echo "::error::a short DJANGO_SECRET_KEY was accepted"; exit 1
+          fi
+          if DJANGO_SETTINGS_MODULE=config.settings.prod DJANGO_SECRET_KEY="$(python -c 'import secrets;print(secrets.token_urlsafe(50))')" python manage.py check --deploy; then
+            echo "::error::the CI placeholder POSTGRES_PASSWORD was accepted"; exit 1
+          fi
           DJANGO_SETTINGS_MODULE=config.settings.prod DJANGO_SECRET_KEY="$(python -c 'import secrets;print(secrets.token_urlsafe(50))')" POSTGRES_PASSWORD="$(python -c 'import secrets;print(secrets.token_urlsafe(24))')" DJANGO_ALLOWED_HOSTS=example.edu python manage.py check --deploy --fail-level WARNING
 
   frontend:

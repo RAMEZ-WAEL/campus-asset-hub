@@ -19,6 +19,21 @@ Campus Asset Hub is a full-stack web application for that lifecycle:
 
 This is a portfolio project. It has not been deployed for real users.
 
+<details>
+<summary><strong>Kurzfassung (Deutsch)</strong></summary>
+
+Campus Asset Hub ist eine Full-Stack-Webanwendung zur Verwaltung von Hochschul-Equipment (Laptops, Kameras, Laborgeräte):
+Inventar, Reservierungen mit Genehmigungsworkflow, Ausleihe und Rückgabe, Wartungstickets, CSV-Import/-Export und ein unveränderliches Audit-Log.
+Die Berechtigungen sind rollenbasiert und auf Fachbereiche beschränkt (Ausleihende, Mitarbeitende, Leitung, Systemadministration).
+
+Technisch: Django 5.2 + Django REST Framework, PostgreSQL 16, Celery/Redis, React 19 + TypeScript (strict), Docker Compose, GitHub Actions.
+Kritische Regeln stehen direkt in der Datenbank: Eine GiST-Exclusion-Constraint verhindert überlappende Reservierungen, ein partieller Unique-Index verhindert doppelte Ausleihen, und ein Trigger macht das Audit-Log unveränderlich.
+Nebenläufigkeit wird mit echten parallelen Datenbankverbindungen getestet.
+Dazu kommen Tests für Berechtigungen und Abteilungsisolation, Playwright-End-to-End-Tests, automatische Barrierefreiheitsprüfungen (WCAG 2.1 AA) und ein Smoke-Test der Produktionskonfiguration.
+Die Belege zu allen Prüfungen stehen in [docs/VERIFICATION.md](docs/VERIFICATION.md).
+
+</details>
+
 ## Features
 
 | Area | What you can do |
@@ -68,7 +83,7 @@ All authorization decisions go through `apps/organization/access.py`.
 
 | Layer | Choice |
 |---|---|
-| Backend | Python 3.12, Django 5.2 LTS, DRF 3.16, drf-spectacular (OpenAPI 3), django-filter, psycopg 3, Celery 5.5, Redis 7, gunicorn, WhiteNoise |
+| Backend | Python 3.12, Django 5.2 LTS, DRF 3.17, drf-spectacular (OpenAPI 3), django-filter, psycopg 3, Celery 5.5, Redis 7, gunicorn, WhiteNoise |
 | Database | PostgreSQL 16 (`btree_gist`, range types, exclusion and partial unique constraints, triggers) |
 | Frontend | React 19, TypeScript 5.9 (strict), Vite 7, React Router 7, TanStack Query 5, Tailwind CSS 4, a small accessible component set |
 | Tests | pytest + pytest-django (on PostgreSQL), Vitest + Testing Library, Playwright + axe-core |
@@ -81,6 +96,9 @@ cp .env.example .env               # set POSTGRES_PASSWORD and DJANGO_SECRET_KEY
 docker compose up -d --build       # db, redis, backend :8010, worker, beat, frontend :5183
 docker compose exec backend python manage.py seed_demo
 ```
+
+The first start takes a minute or two, because the frontend container installs its dependencies.
+If ports 5462, 6392, 8010 or 5183 are taken, change `POSTGRES_PORT`, `CAH_REDIS_PORT` (keep `REDIS_URL` in sync), `CAH_BACKEND_PORT` or `CAH_FRONTEND_PORT` in `.env`.
 
 Open http://localhost:5183 and sign in as `admin`, `it.manager`, `it.staff` or `student.ali`, using the **development-only** demo password `CampusDemo-2026!`. The seed command refuses to run when `DEBUG` is off, and production settings refuse example or weak secrets.
 Local (non-Docker) setup, production-like run, background jobs and troubleshooting are in **[docs/RUNBOOK.md](docs/RUNBOOK.md)**.

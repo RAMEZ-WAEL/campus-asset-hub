@@ -21,7 +21,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-cah}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     ports:
-      - "127.0.0.1:${CAH_DB_PORT:-5462}:5432"
+      # Same variable the host tools (make test-backend, manage.py) connect to.
+      - "127.0.0.1:${POSTGRES_PORT:-5462}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -81,13 +82,20 @@ services:
 
   frontend:
     image: node:22-alpine
-    working_dir: /app
-    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 5183"
+    # Dependencies live in /workspace/node_modules (a named volume) *next to* the
+    # bind-mounted source, not inside it: mounting a volume inside the bind mount
+    # would make Docker create a root-owned frontend/node_modules on the host.
+    # Node and Vite resolve packages from parent directories.
+    working_dir: /workspace/frontend
+    command: >-
+      sh -c "cp package.json package-lock.json /workspace/ && cd /workspace && npm ci --no-audit --no-fund &&
+      cd frontend && ../node_modules/.bin/vite --host 0.0.0.0 --port 5183"
     environment:
       VITE_API_PROXY_TARGET: http://backend:8000
+      VITE_CACHE_DIR: /workspace/node_modules/.vite
     volumes:
-      - ./frontend:/app
-      - frontend_node_modules:/app/node_modules
+      - ./frontend:/workspace/frontend
+      - frontend_node_modules:/workspace/node_modules
     ports:
       - "127.0.0.1:${CAH_FRONTEND_PORT:-5183}:5183"
     depends_on:

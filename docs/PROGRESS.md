@@ -2,6 +2,20 @@
 
 Newest entry first. Each entry: what was done, commands run, results, known issues, next task.
 
+## 2026-10-22 ~19:00: Release audit
+
+Full evidence is in [VERIFICATION.md](VERIFICATION.md).
+
+**Done**
+- Re-verified the repository, secrets, Git history, lockfiles, Docker services and every documented command, instead of relying on the previous report.
+- Found and fixed 12 defects (D1–D12 in VERIFICATION.md). The most important: a shared login-throttle bucket behind nginx (site-wide login lockout), an HTTPS redirect loop behind a TLS proxy, CSRF failures on non-standard ports, missing security headers on bundles, an intermittent PostgreSQL deadlock that returned 500 on concurrent reservation requests, and a vulnerable DRF version.
+- Added `scripts/prod-smoke.sh` (22 checks, also in CI), `scripts/lock-backend.sh`, per-username login throttling, refusal of placeholder production secrets, and a German summary in the README.
+- Clean-checkout test (fresh `git clone`) passes on both the Docker and the local path after fixing two setup traps.
+
+**Results (final)**: backend **142 passed** (×3), concurrency 6 passed (×5, 10 rounds each), frontend **22 passed**, E2E **17 passed**, prod smoke **22/22** (×2), `check --deploy` clean, pip-audit and npm audit clean, actionlint clean.
+**Blocked**: GitHub Actions (no push), real SMTP. **Not run**: load testing, real TLS.
+**Git**: local commits only; no remote; nothing pushed or deployed.
+
 ## 2026-10-22 ~18:20 — Phases D–F: frontend, E2E, security review, delivery
 
 **Done**
