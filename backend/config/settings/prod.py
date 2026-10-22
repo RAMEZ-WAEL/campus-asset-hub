@@ -19,3 +19,5 @@ STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
+# HSTS preload is a long-term commitment for the whole domain; operators opt in deliberately.
+SILENCED_SYSTEM_CHECKS = ["security.W021"]

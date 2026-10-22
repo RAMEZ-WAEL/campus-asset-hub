@@ -166,9 +166,10 @@ def test_list_query_count_is_constant(client_for, make_asset, django_assert_max_
     assert response.data["count"] == 20
 
 
-def test_categories_managed_by_managers(client_for):
+def test_categories_are_global_and_admin_managed(client_for):
     assert client_for("eng_staff").post("/api/v1/categories/", {"name": "Drone"}).status_code == 403
-    assert client_for("eng_manager").post("/api/v1/categories/", {"name": "Drone"}).status_code == 201
+    assert client_for("eng_manager").post("/api/v1/categories/", {"name": "Drone"}).status_code == 403
+    assert client_for("admin").post("/api/v1/categories/", {"name": "Drone"}).status_code == 201
     assert client_for("eng_borrower").get("/api/v1/categories/").status_code == 200
 
 

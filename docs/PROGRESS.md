@@ -2,6 +2,37 @@
 
 Newest entry first. Each entry: what was done, commands run, results, known issues, next task.
 
+## 2026-10-22 ~18:20 — Phases D–F: frontend, E2E, security review, delivery
+
+**Done**
+- React 19 + TS strict SPA: login, responsive layout, dashboard (staff/borrower), inventory list/detail/form, reservations (mine + department queue), loans (issue/return/extend/mark lost), maintenance (tickets + state machine dialog), audit trail, CSV import/export, administration (members/users/departments/categories), account/password.
+- Bugs found by running the app in a browser and fixed: login state not updating after sign-in (query cache cleared under the observer); "Check out" offered for future reservations; SPA deep links `/assets/:id` 404 behind nginx (Vite `assets/` dir clash, now `_app/`); low-contrast `subtle` text (axe).
+- Independent read-only security review (subagent): 0 high, 8 medium/low findings, all fixed with regression tests (see SECURITY.md table).
+- Docker: full dev stack (6 services) up and healthy; Celery worker executed all three scheduled tasks via Redis; production override (gunicorn + nginx + prod settings) built and served under a separate compose project `cah-prodcheck`, then stopped (its volume was kept).
+- CI workflow (backend, frontend, e2e, docker jobs), RUNBOOK, README with real screenshots, decisions, security doc.
+
+**Commands run (final pass) and results**
+| Gate | Result |
+|---|---|
+| `ruff check .` / `ruff format --check .` | PASS (96 files) |
+| `makemigrations --check --dry-run` | PASS (no changes) |
+| `spectacular --validate --fail-on-warn` | PASS (0 warnings) → docs/openapi.yaml |
+| `pytest --cov` on PostgreSQL 16 | **132 passed, 0 failed**, coverage 90% |
+| `eslint . --max-warnings=0` | PASS |
+| `tsc -b --noEmit` (strict) | PASS |
+| `vitest run` | **22 passed** (6 files) |
+| `npm run build` | PASS |
+| `playwright test` (isolated `_e2e` DB, Chromium) | **17 passed** (14 workflow/authz + 3 axe WCAG 2.1 AA) |
+| `manage.py check --deploy` (prod settings) | PASS; weak secret refused |
+| `docker compose config -q` (dev + prod) | PASS |
+| Docker image builds (backend, web) | PASS |
+| GitHub Actions | NOT RUN — no remote push (not authorized) |
+
+**Known defects**: none open.
+**Blocked / not run**: CI on GitHub (no push); real SMTP delivery (console backend only); load testing.
+**Git**: commits on local `main` only; no remote configured; nothing pushed.
+**Next task (if resuming)**: optional features (QR labels, reservation calendar view), or push to a remote after explicit approval so CI can run.
+
 ## 2026-10-22 ~14:20 — Phase A–C: backend complete and green
 
 **Done**

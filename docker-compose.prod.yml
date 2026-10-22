@@ -1,0 +1,38 @@
+# Production-like overrides:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Terminate TLS in front of the `web` service (port 8080) in a real deployment.
+services:
+  backend:
+    command: sh -c "python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --access-logfile -"
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set a 40+ character DJANGO_SECRET_KEY}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8080}
+      DJANGO_SECURE_SSL_REDIRECT: ${DJANGO_SECURE_SSL_REDIRECT:-true}
+      DJANGO_SECURE_COOKIES: ${DJANGO_SECURE_COOKIES:-true}
+    volumes: !reset []
+    ports: !reset []
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen(urllib.request.Request('http://localhost:8000/api/v1/health/', headers={'X-Forwarded-Proto': 'https', 'Host': 'localhost'}))"]
+  worker:
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set a 40+ character DJANGO_SECRET_KEY}
+    volumes: !reset []
+  beat:
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set a 40+ character DJANGO_SECRET_KEY}
+    volumes: !reset []
+  frontend:
+    profiles: ["dev-only"]
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${CAH_WEB_PORT:-8080}:8080"
+    depends_on:
+      backend: {condition: service_healthy}
+  db:
+    ports: !reset []
+  redis:
+    ports: !reset []

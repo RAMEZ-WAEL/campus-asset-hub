@@ -64,6 +64,10 @@ def issue_loan(
 
     if asset.status != AssetStatus.IN_SERVICE or not asset.is_loanable:
         raise DomainError("This asset is not available for loans.", code="unavailable")
+    if borrower.pk == actor.pk and not actor.has_global_access and reservation is None:
+        # Separation of duties: staff can't check equipment out to themselves
+        # unless a colleague approved a reservation for it.
+        raise DomainError("Ask a colleague to issue loans to yourself.", code="self_issue", field="borrower")
     if not borrower.is_active or not access.is_member(borrower, asset.department_id):
         raise DomainError("The borrower must be an active member of the asset's department.", field="borrower")
     if Loan.objects.filter(asset=asset, status=LoanStatus.ACTIVE).exists():

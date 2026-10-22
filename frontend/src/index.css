@@ -11,7 +11,7 @@
   --color-line-strong: #c9c5ba;
   --color-ink: #1b2420;
   --color-muted: #5b6560;
-  --color-subtle: #848c87;
+  --color-subtle: #646c67; /* ≥4.5:1 on surface and canvas (WCAG AA) */
 
   --color-brand-50: #eaf2ee;
   --color-brand-100: #d3e4dc;

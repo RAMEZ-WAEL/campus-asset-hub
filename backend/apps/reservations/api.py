@@ -7,6 +7,7 @@ from rest_framework.response import Response
 
 from apps.accounts.api import UserSummarySerializer
 from apps.assets.models import Asset
+from apps.common.filters import FilterSet
 from apps.organization import access
 from apps.organization.models import MembershipRole
 
@@ -88,7 +89,7 @@ class ReservationSerializer(serializers.ModelSerializer):
         )
 
 
-class ReservationFilter(django_filters.FilterSet):
+class ReservationFilter(FilterSet):
     status = django_filters.MultipleChoiceFilter(choices=ReservationStatus.choices)
     department = django_filters.NumberFilter(field_name="asset__department")
     mine = django_filters.BooleanFilter(method="filter_mine")

@@ -1,5 +1,5 @@
 import django_filters
-from django.db.models import Q
+from django.db.models import Case, CharField, F, Q, Value, When
 from drf_spectacular.utils import OpenApiTypes, extend_schema, inline_serializer
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
@@ -12,6 +12,7 @@ from apps.accounts.models import User
 from apps.audit import service as audit
 from apps.audit.api import AuditEventSerializer
 from apps.audit.models import AuditEvent
+from apps.common.filters import FilterSet
 from apps.organization import access
 from apps.organization.models import Department, MembershipRole
 
@@ -31,8 +32,8 @@ class CanManageCategories(BasePermission):
     def has_permission(self, request, view):
         if request.method in ("GET", "HEAD", "OPTIONS"):
             return True
-        user = request.user
-        return user.has_global_access or bool(access.department_ids(user, MembershipRole.MANAGER))
+        # Categories are shared by every department, so only system admins change them.
+        return request.user.has_global_access
 
 
 class CategoryViewSet(
@@ -141,14 +142,23 @@ class AssetSerializer(serializers.ModelSerializer):
         return services.update_asset(self.context["request"].user, asset, validated)
 
 
-class AssetFilter(django_filters.FilterSet):
+class AssetFilter(FilterSet):
     available = django_filters.BooleanFilter(field_name="is_available")
     status = django_filters.MultipleChoiceFilter(choices=AssetStatus.choices)
-    warranty_expires_before = django_filters.DateFilter(field_name="warranty_expires", lookup_expr="lte")
+    # Staff-only attributes: filtering on them is limited to departments where the
+    # caller is staff, otherwise borrowers could recover hidden values by probing.
+    custodian = django_filters.NumberFilter(method="filter_staff_only")
+    warranty_expires_before = django_filters.DateFilter(method="filter_staff_only")
 
     class Meta:
         model = Asset
-        fields = ["department", "category", "is_loanable", "building", "custodian"]
+        fields = ["department", "category", "is_loanable", "building"]
+
+    def filter_staff_only(self, qs, name, value):
+        lookup = {"custodian": "custodian_id", "warranty_expires_before": "warranty_expires__lte"}[name]
+        qs = qs.filter(**{lookup: value})
+        staff_ids = access.department_ids(self.request.user, MembershipRole.STAFF)
+        return qs if staff_ids is None else qs.filter(department_id__in=staff_ids)
 
 
 class LifecycleSerializer(serializers.Serializer):
@@ -167,7 +177,8 @@ class AssetViewSet(
 
     serializer_class = AssetSerializer
     filterset_class = AssetFilter
-    search_fields = ["inventory_tag", "name", "serial_number", "manufacturer", "model_number", "building", "room"]
+    # ``staff_serial`` is the serial number only where the caller is staff (see get_queryset).
+    search_fields = ["inventory_tag", "name", "staff_serial", "manufacturer", "model_number", "building", "room"]
     ordering_fields = ["inventory_tag", "name", "status", "created_at", "updated_at", "warranty_expires"]
     ordering = ["inventory_tag"]
 
@@ -177,8 +188,13 @@ class AssetViewSet(
         user = self.request.user
         qs = services.with_availability(Asset.objects.select_related("category", "department", "custodian"))
         if user.has_global_access:
-            return qs
+            return qs.annotate(staff_serial=F("serial_number"))
         staff_ids = access.department_ids(user, MembershipRole.STAFF) or set()
+        qs = qs.annotate(
+            staff_serial=Case(
+                When(department_id__in=staff_ids, then=F("serial_number")), default=Value(""), output_field=CharField()
+            )
+        )
         member_ids = access.department_ids(user, MembershipRole.BORROWER) or set()
         # Borrowers only see equipment that is still part of the active fleet.
         return qs.filter(
@@ -238,7 +254,9 @@ class AssetViewSet(
         def ids(qs):
             return [str(pk) for pk in qs.values_list("pk", flat=True)]
 
-        events = AuditEvent.objects.select_related("actor").filter(
+        events = access.scope(
+            AuditEvent.objects.select_related("actor"), request.user, MembershipRole.STAFF, field="department_id"
+        ).filter(
             Q(entity_type="asset", entity_id=str(asset.pk))
             | Q(entity_type="reservation", entity_id__in=ids(asset.reservations.all()))
             | Q(entity_type="loan", entity_id__in=ids(asset.loans.all()))

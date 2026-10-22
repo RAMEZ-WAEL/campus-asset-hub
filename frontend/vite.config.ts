@@ -18,7 +18,8 @@ export default defineConfig({
     },
   },
   preview: { port: 4183 },
-  build: { sourcemap: true },
+  // Hashed bundles live under /_app/ so they never collide with the SPA route /assets/:id.
+  build: { sourcemap: true, assetsDir: "_app" },
   test: {
     environment: "jsdom",
     globals: false,

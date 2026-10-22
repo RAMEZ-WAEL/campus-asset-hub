@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from apps.accounts.api import UserSummarySerializer
 from apps.accounts.models import User
 from apps.assets.models import Asset
+from apps.common.filters import FilterSet
 from apps.organization import access
 from apps.organization.models import MembershipRole
 from apps.reservations.api import AssetRefSerializer
@@ -21,9 +22,7 @@ from .models import Condition, Loan, LoanStatus
 class LoanSerializer(serializers.ModelSerializer):
     asset = serializers.PrimaryKeyRelatedField(queryset=Asset.objects.all())
     borrower = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True))
-    reservation = serializers.PrimaryKeyRelatedField(
-        queryset=Reservation.objects.all(), required=False, allow_null=True
-    )
+    reservation = serializers.IntegerField(required=False, allow_null=True, write_only=True)
     asset_detail = AssetRefSerializer(source="asset", read_only=True)
     borrower_detail = UserSummarySerializer(source="borrower", read_only=True)
     issued_by = UserSummarySerializer(read_only=True)
@@ -60,6 +59,20 @@ class LoanSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Asset not found.")
         return asset
 
+    def validate_reservation(self, value):
+        if value is None:
+            return None
+        reservation = Reservation.objects.filter(pk=value).first()
+        if reservation is None:
+            # Same message as a reservation for another asset/borrower (no existence oracle).
+            raise serializers.ValidationError("The reservation does not match this asset and borrower.")
+        return reservation
+
+    def to_representation(self, loan):
+        data = super().to_representation(loan)
+        data["reservation"] = loan.reservation_id
+        return data
+
     def get_is_overdue(self, loan) -> bool:
         return loan.status == LoanStatus.ACTIVE and loan.due_at <= timezone.now()
 
@@ -92,7 +105,7 @@ class LostSerializer(serializers.Serializer):
     notes = serializers.CharField(max_length=2000)
 
 
-class LoanFilter(django_filters.FilterSet):
+class LoanFilter(FilterSet):
     status = django_filters.MultipleChoiceFilter(choices=LoanStatus.choices)
     overdue = django_filters.BooleanFilter(method="filter_overdue")
     department = django_filters.NumberFilter(field_name="asset__department")

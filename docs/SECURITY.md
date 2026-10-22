@@ -68,10 +68,28 @@ Browser (untrusted) ──HTTPS──► reverse proxy / Vite proxy ──► Dj
 ## Production configuration
 `config.settings.prod`: DEBUG off, `SECRET_KEY` ≥ 40 chars required, secure cookies, `SECURE_SSL_REDIRECT`, HSTS (1 year), proxy SSL header, WhiteNoise static files, restrictive `ALLOWED_HOSTS` from env. Ports in Compose bind to 127.0.0.1 only.
 
+## Independent review (2026-10-22)
+
+A separate read-only reviewer audited the backend against this document. It found no high-severity issues. Every medium and low finding was fixed and has a regression test in `backend/apps/common/tests/test_security_regressions.py`:
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | A forged `X-Forwarded-For` header could reset the login throttle | DRF `NUM_PROXIES` defaults to 0, so `REMOTE_ADDR` is used. nginx overwrites XFF. Behind a trusted proxy, set `DJANGO_NUM_PROXIES`. |
+| 2 | Borrowers could recover serial numbers and custodians through search and filters | Serial search uses an annotation that is blank outside the caller's staff departments. The `custodian` and `warranty_expires_before` filters are scoped to staff departments. |
+| 3 | Reporters of a ticket saw its cost, resolution and staff notes | Non-managers get these fields blanked. |
+| 4 | Directory filters revealed memberships in other departments | The department filter is applied inside the scope with a single join. The role filter was removed. |
+| 5 | Asset history showed events from the asset's previous department | Events are scoped to the caller's staff departments. |
+| 6 | Foreign-key filters acted as existence oracles | All FK filters are plain number filters (`apps/common/filters.py`). The loan `reservation` field returns one message for "missing" and "not yours". |
+| 7 | Any manager could rename global categories | Category writes are restricted to system administrators. |
+| 8 | Staff could issue loans to themselves | Refused unless the loan fulfils a reservation approved by someone else, or the actor is a system administrator. |
+
+Automated accessibility checks (axe-core, WCAG 2.1 A/AA) run in the E2E suite (`frontend/e2e/a11y.spec.ts`). They found and fixed one contrast failure.
+
 ## Residual risks / not in scope for v1
 * No MFA or SSO (SAML/OIDC would be the next step for a university deployment).
 * The membership endpoint resolves usernames/emails for managers, which lets a manager confirm that an account exists.
 * Login throttling is per client IP via DRF; a distributed attack would need a WAF or account-level lockout.
+* Inventory tags and serial numbers are unique across the whole university. A staff member who tries a duplicate learns that the value exists somewhere, even in another department. This is accepted: uniqueness across departments is a business requirement.
 * Email is sent through Django's console backend in development; production SMTP configuration is operator responsibility.
 * No antivirus scanning of uploads (only CSV text is accepted and it is never stored as a file).
 * Department ids in the membership create endpoint are global; a manager learns whether a department id exists via 403 vs 400.

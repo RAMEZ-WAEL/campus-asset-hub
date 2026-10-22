@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from apps.accounts.api import UserSummarySerializer
 from apps.accounts.models import User
 from apps.assets.models import Asset
+from apps.common.filters import FilterSet
 from apps.organization import access
 from apps.organization.models import MembershipRole
 from apps.reservations.api import AssetRefSerializer
@@ -78,6 +79,16 @@ class TicketSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Cost cannot be negative.")
         return value
 
+    def to_representation(self, ticket):
+        data = super().to_representation(ticket)
+        if not data.get("can_manage"):
+            # Reporters see progress, not internal costs or staff notes.
+            data["cost"] = None
+            data["resolution_notes"] = ""
+            for entry in data.get("history", []):
+                entry["note"] = ""
+        return data
+
     def get_can_manage(self, ticket) -> bool:
         return access.has_role(self.context["request"].user, ticket.asset.department_id, MembershipRole.STAFF)
 
@@ -105,7 +116,7 @@ class TransitionSerializer(serializers.Serializer):
     cost = serializers.DecimalField(max_digits=10, decimal_places=2, required=False, allow_null=True, min_value=0)
 
 
-class TicketFilter(django_filters.FilterSet):
+class TicketFilter(FilterSet):
     status = django_filters.MultipleChoiceFilter(choices=MaintenanceStatus.choices)
     priority = django_filters.MultipleChoiceFilter(choices=MaintenancePriority.choices)
     is_open = django_filters.BooleanFilter(method="filter_open")

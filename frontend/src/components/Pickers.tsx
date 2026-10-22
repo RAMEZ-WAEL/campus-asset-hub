@@ -53,7 +53,7 @@ export function UserPicker({ label, value, onChange, error, required, department
   const q = useDebounced(search);
   const query = useQuery({
     queryKey: ["user-picker", q, department],
-    queryFn: () => users.directory({ search: q, page_size: 50, memberships__department: department }),
+    queryFn: () => users.directory({ search: q, page_size: 50, department }),
   });
   const options = query.data?.results ?? [];
   return (

@@ -35,30 +35,30 @@ Frontend: React 19 + TypeScript strict + Vite, React Router, TanStack Query, Tai
 | A | Environment inspection, plan, docs, skills | done |
 | B | Backend foundation, Compose, settings, lint/test tooling | done |
 | C | Models, services, APIs, permissions, audit, CSV, Celery, backend tests | done (see PROGRESS) |
-| D | Frontend: auth, layout, dashboard, inventory, reservations, loans, maintenance, audit, import/export, admin | in progress |
-| E | Playwright E2E, independent security/QA/a11y review, fixes | pending |
-| F | CI, README, screenshots, final verification report | pending |
+| D | Frontend: auth, layout, dashboard, inventory, reservations, loans, maintenance, audit, import/export, admin | done |
+| E | Playwright E2E, independent security review, axe a11y checks, fixes | done |
+| F | CI, README, screenshots, final verification report | done (CI not executed: no push) |
 
 ## Acceptance checklist
 
 Product
-- [ ] Inventory CRUD, search, filters, pagination
-- [ ] Reservations request/approve/reject/cancel with DB-backed overlap prevention
-- [ ] Loans issue/return/extend/mark lost; overdue handling
-- [ ] Maintenance workflow with asset availability effects
-- [ ] Append-only audit trail with UI
-- [ ] CSV import (atomic, row errors) and safe export
-- [ ] Dashboard from live queries
-- [ ] Authentication, RBAC, department isolation
+- [x] Inventory CRUD, search, filters, pagination
+- [x] Reservations request/approve/reject/cancel with DB-backed overlap prevention
+- [x] Loans issue/return/extend/mark lost; overdue handling
+- [x] Maintenance workflow with asset availability effects
+- [x] Append-only audit trail with UI
+- [x] CSV import (atomic, row errors) and safe export
+- [x] Dashboard from live queries
+- [x] Authentication, RBAC, department isolation
 
 Engineering
-- [ ] Migrations reproducible from an empty database
-- [ ] Backend tests incl. PostgreSQL constraint + concurrency tests
-- [ ] Frontend unit tests, type check, lint, production build
-- [ ] Playwright E2E on the running stack
-- [ ] OpenAPI schema validates without warnings
-- [ ] CI workflow mirrors local commands
-- [ ] Security review documented
+- [x] Migrations reproducible from an empty database
+- [x] Backend tests incl. PostgreSQL constraint + concurrency tests
+- [x] Frontend unit tests, type check, lint, production build
+- [x] Playwright E2E on the running stack
+- [x] OpenAPI schema validates without warnings
+- [~] CI workflow mirrors local commands (written and YAML-validated; never executed on GitHub)
+- [x] Security review documented
 
 Delivery
-- [ ] `../design` untouched (verified by `git -C ../design status`)
+- [x] `../design` untouched (verified by `git -C ../design status`)

@@ -20,16 +20,26 @@ const shots = [
 ];
 
 const browser = await chromium.launch();
-for (const shot of shots) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-  const page = await context.newPage();
-  if (shot.user) {
+// Sign in once per user (login is rate limited) and reuse the session cookies.
+const sessions = new Map();
+async function contextFor(user, viewport = { width: 1440, height: 900 }, deviceScaleFactor = 1) {
+  const storageState = user ? sessions.get(user) : undefined;
+  const context = await browser.newContext({ viewport, deviceScaleFactor, storageState });
+  if (user && !storageState) {
+    const page = await context.newPage();
     await page.goto(`${base}/login`);
-    await page.getByLabel("Username").fill(shot.user);
+    await page.getByLabel("Username").fill(user);
     await page.getByLabel("Password").fill(password);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.getByRole("navigation", { name: "Main" }).waitFor();
+    sessions.set(user, await context.storageState());
+    await page.close();
   }
+  return context;
+}
+for (const shot of shots) {
+  const context = await contextFor(shot.user);
+  const page = await context.newPage();
   await page.goto(`${base}${shot.path}`);
   if (shot.click) await page.getByRole("link", { name: new RegExp(shot.click) }).click();
   await page.waitForLoadState("networkidle");
@@ -39,13 +49,8 @@ for (const shot of shots) {
   await context.close();
 }
 // mobile view
-const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+const mobile = await contextFor("it.staff", { width: 390, height: 844 }, 2);
 const page = await mobile.newPage();
-await page.goto(`${base}/login`);
-await page.getByLabel("Username").fill("it.staff");
-await page.getByLabel("Password").fill(password);
-await page.getByRole("button", { name: "Sign in" }).click();
-await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
 await page.goto(`${base}/assets`);
 await page.waitForLoadState("networkidle");
 await page.screenshot({ path: `${out}/mobile-inventory.png` });

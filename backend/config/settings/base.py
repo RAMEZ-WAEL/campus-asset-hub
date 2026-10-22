@@ -140,7 +140,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "apps.common.pagination.StandardPagination",
     "DEFAULT_FILTER_BACKENDS": [
-        "django_filters.rest_framework.DjangoFilterBackend",
+        "apps.common.filters.FilterBackend",
         "rest_framework.filters.SearchFilter",
         "rest_framework.filters.OrderingFilter",
     ],
@@ -153,6 +153,9 @@ REST_FRAMEWORK = {
         "import": env("IMPORT_THROTTLE_RATE", "20/hour"),
     },
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
+    # Number of trusted reverse proxies in front of Django. 0 = use REMOTE_ADDR and
+    # ignore X-Forwarded-For entirely (so clients cannot forge throttle identities).
+    "NUM_PROXIES": int(env("DJANGO_NUM_PROXIES", "0") or 0),
 }
 
 SPECTACULAR_SETTINGS = {

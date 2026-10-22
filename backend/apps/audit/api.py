@@ -1,6 +1,7 @@
 import django_filters
 from rest_framework import mixins, serializers, viewsets
 
+from apps.common.filters import FilterSet
 from apps.organization import access
 from apps.organization.models import MembershipRole
 
@@ -31,7 +32,7 @@ class AuditEventSerializer(serializers.ModelSerializer):
         return event.actor.display_name if event.actor else "System"
 
 
-class AuditFilter(django_filters.FilterSet):
+class AuditFilter(FilterSet):
     since = django_filters.IsoDateTimeFilter(field_name="created_at", lookup_expr="gte")
     until = django_filters.IsoDateTimeFilter(field_name="created_at", lookup_expr="lt")
     action_prefix = django_filters.CharFilter(field_name="action", lookup_expr="startswith")

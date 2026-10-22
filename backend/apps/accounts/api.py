@@ -187,11 +187,15 @@ class DirectoryViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     serializer_class = UserSummarySerializer
     search_fields = ["username", "email", "first_name", "last_name"]
-    filterset_fields = ["memberships__department", "memberships__role"]
 
     def get_queryset(self):
         qs = User.objects.filter(is_active=True)
         ids = access.department_ids(self.request.user, MembershipRole.STAFF)
+        requested = self.request.query_params.get("department", "")
+        if requested.isdigit():
+            # Narrow inside the caller's scope with a single join; never widen it.
+            wanted = {int(requested)}
+            ids = wanted if ids is None else ids & wanted
         if ids is not None:
             qs = qs.filter(memberships__department_id__in=ids)
         return qs.distinct().order_by("username")
