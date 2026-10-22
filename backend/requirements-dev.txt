@@ -1,0 +1,10 @@
+# Pinned dev + test dependencies (superset of requirements.txt).
+-r requirements.txt
+coverage==7.16.2
+iniconfig==2.3.1
+pluggy==1.7.0
+Pygments==2.21.0
+pytest==9.1.1
+pytest-cov==7.1.0
+pytest-django==4.14.0
+ruff==0.17.1

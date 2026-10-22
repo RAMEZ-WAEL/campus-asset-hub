@@ -1,0 +1,17 @@
+.env
+*.pyc
+__pycache__/
+.venv/
+backend/staticfiles/
+backend/.pytest_cache/
+backend/.ruff_cache/
+backend/htmlcov/
+backend/.coverage
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/playwright/.auth/
+frontend/coverage/
+*.log
+.DS_Store

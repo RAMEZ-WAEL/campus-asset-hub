@@ -1,0 +1,3 @@
+# 0005 Loans: one active loan per asset, overdue is derived
+
+**Decision.** Partial unique index on `asset` where `status='active'`, plus `SELECT … FOR UPDATE` on the asset row in every loan/maintenance/lifecycle service. "Overdue" is computed (`active AND due_at <= now`), not stored; a Celery task records `loan.overdue` and emails once (`overdue_notified_at` claim via conditional UPDATE). Loans close only via return, or "mark lost" by a manager (asset → `lost`). Another user's active reservation in `[now, due_at)` blocks issuing; the borrower's own approved reservation is fulfilled by the loan. Returning an asset as `damaged` opens a high-priority maintenance ticket automatically.
