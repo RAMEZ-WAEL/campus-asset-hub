@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+/* Design tokens: warm paper canvas, deep campus green, restrained status colors. */
+@theme {
+  --font-sans: "Segoe UI", "Helvetica Neue", Roboto, "Noto Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --color-canvas: #f5f4f0;
+  --color-surface: #ffffff;
+  --color-line: #e2dfd7;
+  --color-line-strong: #c9c5ba;
+  --color-ink: #1b2420;
+  --color-muted: #5b6560;
+  --color-subtle: #848c87;
+
+  --color-brand-50: #eaf2ee;
+  --color-brand-100: #d3e4dc;
+  --color-brand-500: #2f7a63;
+  --color-brand-600: #24624f;
+  --color-brand-700: #1d4d3f;
+  --color-brand-900: #10302a;
+  --color-gold: #e9c46a;
+}
+
+@layer base {
+  html {
+    color: var(--color-ink);
+    background: var(--color-canvas);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    min-height: 100vh;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand-500);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(16 48 42 / 0.45);
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
