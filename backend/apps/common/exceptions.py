@@ -11,7 +11,7 @@ import logging
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, OperationalError
 from django.http import Http404
 from rest_framework import exceptions, status
 from rest_framework.response import Response
@@ -59,6 +59,19 @@ def api_exception_handler(exc, context):
             {"detail": "The request conflicts with existing data.", "code": "conflict"},
             status=status.HTTP_409_CONFLICT,
         )
+
+    if isinstance(exc, OperationalError):
+        from .db import DEADLOCK_DETECTED, SERIALIZATION_FAILURE, sqlstate
+
+        if sqlstate(exc) in (DEADLOCK_DETECTED, SERIALIZATION_FAILURE):
+            # Defence in depth: services lock rows to avoid this, but a lost race
+            # must surface as a retryable conflict, never a 500.
+            logger.warning("Transaction conflict surfaced to API: %s", sqlstate(exc))
+            return Response(
+                {"detail": "Another change happened at the same time. Please try again.", "code": "retry"},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return None
 
     response = exception_handler(exc, context)
     if response is None:

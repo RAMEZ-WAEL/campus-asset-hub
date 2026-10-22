@@ -68,9 +68,15 @@ def validate_window(starts_at: dt.datetime, ends_at: dt.datetime, now: dt.dateti
         )
 
 
+@transaction.atomic
 def request_reservation(actor, asset: Asset, starts_at: dt.datetime, ends_at: dt.datetime, purpose: str) -> Reservation:
     from apps.loans.models import Loan, LoanStatus
 
+    # Serialize requests per asset. Without this lock, concurrent inserts that
+    # check the exclusion constraint against each other's uncommitted rows can
+    # deadlock (SQLSTATE 40P01) instead of failing cleanly with 23P01. It also
+    # makes the status/loan checks below consistent with concurrent changes.
+    asset = Asset.objects.select_for_update().get(pk=asset.pk)
     access.require_role(actor, asset.department_id, MembershipRole.BORROWER)
     if not purpose.strip():
         raise DomainError("Please describe the purpose of the reservation.", code="invalid", field="purpose")

@@ -35,8 +35,8 @@ make worker                      # optional: Celery worker
 make beat                        # optional: Celery beat scheduler
 ```
 
-Open http://localhost:5183. Demo password for every seeded account: `CampusDemo-2026!`
-(override with `CAH_SEED_PASSWORD`). Accounts:
+Open http://localhost:5183. **Development only:** every seeded account uses the demo password `CampusDemo-2026!`
+(override with `CAH_SEED_PASSWORD`). `seed_demo` refuses to run when `DEBUG` is off. Never seed a production database. Accounts:
 
 | Username | Role |
 |---|---|
@@ -58,7 +58,8 @@ API docs (login first): http://localhost:5183/api/v1/docs/ — schema at `/api/v
 | Frontend lint / types / unit | `cd frontend && npm run lint && npm run typecheck && npm run test` |
 | Production build | `cd frontend && npm run build` |
 | E2E + accessibility | `cd frontend && npm run e2e` |
-| Deploy checklist | `DJANGO_SETTINGS_MODULE=config.settings.prod DJANGO_SECRET_KEY=<40+ chars> DJANGO_ALLOWED_HOSTS=example.edu backend/.venv/bin/python backend/manage.py check --deploy` |
+| Deploy checklist | `DJANGO_SETTINGS_MODULE=config.settings.prod DJANGO_SECRET_KEY=<40+ chars> POSTGRES_PASSWORD=<12+ chars> DJANGO_ALLOWED_HOSTS=example.edu backend/.venv/bin/python backend/manage.py check --deploy` |
+| Production smoke test | `make smoke-prod`: builds and starts the prod configuration as compose project `cah-prodcheck` on :8090, then checks routing, security headers on every route class, TLS forwarding, CSRF and per-client throttling. Stops the containers afterwards and keeps the volumes. |
 
 `npm run e2e` starts its **own** Django (:8011) and Vite (:5184) against a throwaway database
 named `<POSTGRES_DB>_e2e`, which it drops and recreates every run (the command refuses any
@@ -94,16 +95,24 @@ DJANGO_CSRF_TRUSTED_ORIGINS=https://assets.example.edu \
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
-The `web` service (nginx, :8080) serves the built SPA, proxies `/api/` to gunicorn, and sets CSP and other security headers.
-Put a TLS-terminating proxy in front of it. Behind such a proxy, set `DJANGO_NUM_PROXIES` to the number of trusted hops
-so throttling uses the real client IP. nginx overwrites `X-Forwarded-For`, so clients can't forge it.
-For a quick local check without TLS, add `DJANGO_SECURE_SSL_REDIRECT=false CAH_WEB_PORT=8090` and use `-p cah-prodcheck`
-so the dev stack isn't affected.
+The `web` service (nginx, :8080) serves the built SPA, proxies `/api/` to gunicorn, and sets CSP and the other security headers on every response.
+
+Required production variables:
+
+| Variable | Notes |
+|---|---|
+| `DJANGO_SECRET_KEY` | 40+ random characters. Startup fails on missing, short or example values. |
+| `POSTGRES_PASSWORD` | 12+ characters. Startup fails on the `.env.example` placeholder. |
+| `DJANGO_ALLOWED_HOSTS` | Public host name(s). |
+| `CAH_PROD_CSRF_TRUSTED_ORIGINS` | Public origin(s), e.g. `https://assets.example.edu`. This is a separate variable so the dev value in `.env` is never inherited. |
+| `DJANGO_NUM_PROXIES` | Trusted proxy hops in front of gunicorn: `1` (default, nginx only) or `2` (TLS proxy + nginx). Throttling keys on the client address the outermost trusted proxy reports. If this is wrong, either every user shares one bucket or clients can spoof their identity. |
+
+Put a TLS-terminating proxy in front of `web` that sets `X-Forwarded-Proto: https` and appends to `X-Forwarded-For`.
+nginx passes both through, so Django sees the request as secure and doesn't redirect again.
 
 ## 7. Dependencies
 
-* Backend: edit `backend/requirements.in`, then regenerate the pinned file:
-  `cd backend && .venv/bin/pip install --dry-run --ignore-installed --report /tmp/r.json -r requirements.in` and rewrite `requirements.txt` from the report (see git history for the exact snippet), then `pip install -r requirements-dev.txt`.
+* Backend: edit `backend/requirements.in`, run `scripts/lock-backend.sh` (rewrites the pinned `requirements.txt`), then `backend/.venv/bin/pip install -r backend/requirements-dev.txt` and run the test suite.
 * Frontend: `npm install <pkg>@<version>`; commit `package-lock.json`; CI uses `npm ci`.
 
 ## 8. Troubleshooting
@@ -112,7 +121,7 @@ so the dev stack isn't affected.
 |---|---|
 | `connection refused :5462` | `make infra`; check `docker compose ps`. |
 | 403 "CSRF Failed" from scripts | GET `/api/v1/auth/csrf/` first and send the `cah_csrftoken` cookie value as `X-CSRFToken`. |
-| 429 on login | Login is limited to 10/min per client (`LOGIN_THROTTLE_RATE`). Wait a minute. |
+| 429 on login | Login is limited to 30 attempts/min per client address (`LOGIN_THROTTLE_RATE`) and 10/min per username (`LOGIN_USER_THROTTLE_RATE`). Wait a minute. In production, check `DJANGO_NUM_PROXIES`. |
 | Vite proxy errors | Is Django on :8010? Inside Docker the target is `http://backend:8000` (`VITE_API_PROXY_TARGET`). |
 | E2E port already in use | Another E2E run is still running; stop the process on :8011/:5184. |
 

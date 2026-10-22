@@ -149,7 +149,11 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "apps.common.exceptions.api_exception_handler",
     "DEFAULT_THROTTLE_CLASSES": [],
     "DEFAULT_THROTTLE_RATES": {
-        "login": env("LOGIN_THROTTLE_RATE", "10/min"),
+        # Per client address (a campus NAT can put a whole lab behind one IP).
+        "login": env("LOGIN_THROTTLE_RATE", "30/min"),
+        # Per target username, from any number of addresses.
+        "login_user": env("LOGIN_USER_THROTTLE_RATE", "10/min"),
+        "password": env("PASSWORD_THROTTLE_RATE", "10/hour"),
         "import": env("IMPORT_THROTTLE_RATE", "20/hour"),
     },
     "TEST_REQUEST_DEFAULT_FORMAT": "json",

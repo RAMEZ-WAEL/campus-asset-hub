@@ -82,7 +82,7 @@ docker compose up -d --build       # db, redis, backend :8010, worker, beat, fro
 docker compose exec backend python manage.py seed_demo
 ```
 
-Open http://localhost:5183 and sign in as `admin`, `it.manager`, `it.staff` or `student.ali`. The demo password is `CampusDemo-2026!`.
+Open http://localhost:5183 and sign in as `admin`, `it.manager`, `it.staff` or `student.ali`, using the **development-only** demo password `CampusDemo-2026!`. The seed command refuses to run when `DEBUG` is off, and production settings refuse example or weak secrets.
 Local (non-Docker) setup, production-like run, background jobs and troubleshooting are in **[docs/RUNBOOK.md](docs/RUNBOOK.md)**.
 
 ### Database and seed data
@@ -99,9 +99,10 @@ make test-frontend     # vitest
 make schema            # OpenAPI validation (fails on warnings)
 cd frontend && npm run e2e   # Playwright E2E + axe accessibility, on an isolated freshly seeded DB
 make build             # production frontend bundle
+make smoke-prod        # prod config (nginx + gunicorn) on :8090: routing, headers, TLS forwarding, CSRF, throttling
 ```
 
-Results from the last full local run are in [docs/PROGRESS.md](docs/PROGRESS.md). CI (`.github/workflows/ci.yml`) runs the same commands, plus a clean-database migration, `check --deploy` and Docker image builds.
+Evidence for every check, with commands, is in [docs/VERIFICATION.md](docs/VERIFICATION.md). CI (`.github/workflows/ci.yml`) runs the same commands, plus a clean-database migration, `check --deploy` and Docker image builds.
 
 ### What the tests cover
 

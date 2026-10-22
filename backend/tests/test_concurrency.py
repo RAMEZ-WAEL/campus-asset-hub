@@ -21,6 +21,7 @@ from apps.reservations.models import Reservation, ReservationStatus
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.concurrency]
 
 WORKERS = 8
+ROUNDS = 10
 
 
 def race(fn, args_list):
@@ -56,18 +57,21 @@ def test_concurrent_overlapping_reservations_only_one_wins(make_asset, users, de
         from conftest import make_user
 
         borrowers.append(make_user(f"racer{i}", eng="borrower"))
-    asset = make_asset()
-    start = timezone.now() + dt.timedelta(days=2)
-    args = [
-        (b, asset, start + dt.timedelta(minutes=10 * i), start + dt.timedelta(hours=2, minutes=10 * i), "race")
-        for i, b in enumerate(borrowers)
-    ]
-    results = race(reservations.request_reservation, args)
-    ok = [r for r in results if r[0] == "ok"]
-    errors = [r[1] for r in results if r[0] == "err"]
-    assert len(ok) == 1, results
-    assert all(isinstance(e, DomainError) and e.get_codes() == "overlap" for e in errors), errors
-    assert Reservation.objects.filter(asset=asset, status=ReservationStatus.PENDING).count() == 1
+    # Several rounds: a single round can pass by luck (this caught an intermittent
+    # PostgreSQL deadlock on the exclusion constraint before the asset row lock).
+    for round_ in range(ROUNDS):
+        asset = make_asset()
+        start = timezone.now() + dt.timedelta(days=2 + round_)
+        args = [
+            (b, asset, start + dt.timedelta(minutes=10 * i), start + dt.timedelta(hours=2, minutes=10 * i), "race")
+            for i, b in enumerate(borrowers)
+        ]
+        results = race(reservations.request_reservation, args)
+        ok = [r for r in results if r[0] == "ok"]
+        errors = [r[1] for r in results if r[0] == "err"]
+        assert len(ok) == 1, results
+        assert all(isinstance(e, DomainError) and e.get_codes() == "overlap" for e in errors), errors
+        assert Reservation.objects.filter(asset=asset, status=ReservationStatus.PENDING).count() == 1
     assert Membership.objects.filter(role="borrower").count() >= WORKERS
 
 
@@ -90,13 +94,14 @@ def test_concurrent_loans_for_same_asset_only_one_wins(make_asset, users):
 
     borrowers = [make_user(f"loaner{i}", eng="borrower") for i in range(WORKERS)]
     staff = users["eng_staff"]
-    asset = make_asset()
-    due = timezone.now() + dt.timedelta(days=1)
-    results = race(loans.issue_loan, [(staff, asset, b, due) for b in borrowers])
-    ok = [r for r in results if r[0] == "ok"]
-    assert len(ok) == 1, results
-    assert all(isinstance(r[1], DomainError) for r in results if r[0] == "err"), results
-    assert Loan.objects.filter(asset=asset, status=LoanStatus.ACTIVE).count() == 1
+    for _ in range(ROUNDS):
+        asset = make_asset()
+        due = timezone.now() + dt.timedelta(days=1)
+        results = race(loans.issue_loan, [(staff, asset, b, due) for b in borrowers])
+        ok = [r for r in results if r[0] == "ok"]
+        assert len(ok) == 1, results
+        assert all(isinstance(r[1], DomainError) for r in results if r[0] == "err"), results
+        assert Loan.objects.filter(asset=asset, status=LoanStatus.ACTIVE).count() == 1
 
 
 def test_concurrent_approve_and_reject_single_decision(make_asset, users):

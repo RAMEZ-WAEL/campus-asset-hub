@@ -64,7 +64,8 @@ jobs:
       - name: Production settings refuse a weak secret
         run: |
           ! DJANGO_SETTINGS_MODULE=config.settings.prod DJANGO_SECRET_KEY=short python manage.py check --deploy
-          DJANGO_SETTINGS_MODULE=config.settings.prod DJANGO_SECRET_KEY="$(python -c 'import secrets;print(secrets.token_urlsafe(50))')" DJANGO_ALLOWED_HOSTS=example.edu python manage.py check --deploy --fail-level WARNING
+          ! DJANGO_SETTINGS_MODULE=config.settings.prod DJANGO_SECRET_KEY="$(python -c 'import secrets;print(secrets.token_urlsafe(50))')" python manage.py check --deploy
+          DJANGO_SETTINGS_MODULE=config.settings.prod DJANGO_SECRET_KEY="$(python -c 'import secrets;print(secrets.token_urlsafe(50))')" POSTGRES_PASSWORD="$(python -c 'import secrets;print(secrets.token_urlsafe(24))')" DJANGO_ALLOWED_HOSTS=example.edu python manage.py check --deploy --fail-level WARNING
 
   frontend:
     runs-on: ubuntu-latest
@@ -134,3 +135,5 @@ jobs:
           DJANGO_SECRET_KEY=$(python3 -c 'import secrets;print(secrets.token_urlsafe(50))') docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q
       - run: docker build -t cah-backend ./backend
       - run: docker build -t cah-web ./frontend
+      - name: Production smoke test (routing, headers, TLS forwarding, CSRF, throttling)
+        run: scripts/prod-smoke.sh

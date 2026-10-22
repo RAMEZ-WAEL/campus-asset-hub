@@ -147,3 +147,22 @@ def test_audit_record_strips_sensitive_metadata(users):
         actor=users["admin"], action="x.y", entity_type="t", entity_id=1, metadata={"Password": "p", "ok": 1}
     )
     assert event.metadata == {"ok": 1}
+
+
+def test_transaction_conflicts_become_409_not_500():
+    from django.db import OperationalError
+
+    from apps.common.exceptions import api_exception_handler
+
+    class DriverError(Exception):
+        def __init__(self, sqlstate):
+            super().__init__(sqlstate)
+            self.sqlstate = sqlstate
+
+    deadlock = OperationalError("deadlock detected")
+    deadlock.__cause__ = DriverError("40P01")
+    response = api_exception_handler(deadlock, {})
+    assert response.status_code == 409 and response.data["code"] == "retry"
+    outage = OperationalError("connection lost")
+    outage.__cause__ = DriverError("08006")
+    assert api_exception_handler(outage, {}) is None  # genuine outages still raise

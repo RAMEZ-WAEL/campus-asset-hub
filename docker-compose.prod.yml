@@ -7,9 +7,13 @@ services:
       DJANGO_SETTINGS_MODULE: config.settings.prod
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set a 40+ character DJANGO_SECRET_KEY}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
-      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8080}
+      # Must list the public origin(s), e.g. https://assets.example.edu. Do not reuse the dev value from .env.
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${CAH_PROD_CSRF_TRUSTED_ORIGINS:-http://localhost:8080}
       DJANGO_SECURE_SSL_REDIRECT: ${DJANGO_SECURE_SSL_REDIRECT:-true}
       DJANGO_SECURE_COOKIES: ${DJANGO_SECURE_COOKIES:-true}
+      # Trusted proxy hops in front of gunicorn: 1 = nginx only, 2 = TLS proxy + nginx.
+      # Throttling keys on the client address these proxies report.
+      DJANGO_NUM_PROXIES: ${DJANGO_NUM_PROXIES:-1}
     volumes: !reset []
     ports: !reset []
     healthcheck:

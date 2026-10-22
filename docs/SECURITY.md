@@ -18,7 +18,7 @@ Browser (untrusted) ──HTTPS──► reverse proxy / Vite proxy ──► Dj
 * Django sessions; cookie `cah_session` is `HttpOnly`, `SameSite=Lax`, `Secure` in production; 8-hour lifetime. Login rotates the session key; logout flushes it.
 * CSRF: DRF `SessionAuthentication` enforces the `X-CSRFToken` header for unsafe methods; the login endpoint is explicitly `csrf_protect`ed (a classic gap in SPAs).
 * Passwords: Django PBKDF2 hashing, validators (min length 10, common-password, numeric, similarity). Admin-created and changed passwords go through the same validators.
-* Brute force: `login` scope throttle (10/min per client by default, Redis-backed cache), failed attempts are audited with the username only. Error message is identical for unknown users and wrong passwords.
+* Brute force: two Redis-backed limits on login, 30/min per client address and 10/min per target username (the username is hashed in the cache key). The client address is taken from the right-most trusted `X-Forwarded-For` entry (`DJANGO_NUM_PROXIES`). Password changes are limited per user. Failed attempts are audited with the username only. Error message is identical for unknown users and wrong passwords.
 * Anonymous API requests receive 401 (so the SPA can redirect to login); the OpenAPI schema and docs require authentication.
 
 ## Authorization model
@@ -45,7 +45,7 @@ Browser (untrusted) ──HTTPS──► reverse proxy / Vite proxy ──► Dj
 | Import CSV | | | ✓ | ✓ |
 | View audit trail | | | ✓ (own departments) | ✓ (all, incl. logins) |
 | Manage borrower/staff memberships | | | ✓ (not own, not managers) | ✓ |
-| Grant manager role, manage departments/users | | | | ✓ |
+| Grant manager role, manage departments, users and categories | | | | ✓ |
 
 ## Threats and mitigations
 
@@ -84,6 +84,19 @@ A separate read-only reviewer audited the backend against this document. It foun
 | 8 | Staff could issue loans to themselves | Refused unless the loan fulfils a reservation approved by someone else, or the actor is a system administrator. |
 
 Automated accessibility checks (axe-core, WCAG 2.1 A/AA) run in the E2E suite (`frontend/e2e/a11y.spec.ts`). They found and fixed one contrast failure.
+
+## Release audit (2026-10-22)
+
+These were found by running the production configuration (gunicorn + nginx + prod settings) and probing it from separate containers. All are fixed and covered by `scripts/prod-smoke.sh` (in CI) and `backend/apps/accounts/tests/test_throttling_and_prod.py`:
+
+| Finding | Impact | Fix |
+|---|---|---|
+| Behind nginx, every client shared one login-throttle bucket (the key was nginx's IP) | Ten failed logins by anyone blocked sign-in for everyone for a minute | nginx appends to `X-Forwarded-For`; Django uses the right-most trusted hop (`DJANGO_NUM_PROXIES=1` in prod compose) |
+| nginx overwrote `X-Forwarded-Proto` with `http` | Endless HTTPS redirect behind the documented TLS proxy | The upstream scheme is passed through (`map $http_x_forwarded_proto`) |
+| nginx sent `Host: $host` (port dropped) | CSRF origin check failed on non-standard ports | `Host $http_host` |
+| A location-level `add_header` cancelled the server-level security headers | JS/CSS bundles were served without CSP, nosniff or frame options | Headers moved into a snippet included in every location; duplicate Django headers hidden |
+| Per-IP-only login limit | A single account could be brute-forced from many addresses; a campus NAT shares one IP | Added a per-username limit and raised the per-IP limit to 30/min |
+| `.env.example` placeholder secrets were accepted by prod settings if ≥40 characters | A copy-pasted example config could reach production | Production refuses placeholder or short `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD` |
 
 ## Residual risks / not in scope for v1
 * No MFA or SSO (SAML/OIDC would be the next step for a university deployment).

@@ -15,4 +15,3 @@ frontend/playwright/.auth/
 frontend/coverage/
 *.log
 .DS_Store
-frontend/dbg-tmp.mjs

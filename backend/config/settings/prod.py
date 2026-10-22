@@ -4,9 +4,15 @@ from .base import *  # noqa: F403
 from .base import SECRET_KEY, env_bool
 
 DEBUG = False
+
+# Values that appear in .env.example or dev settings must never reach production.
+_PLACEHOLDER_MARKERS = ("replace-with", "change-me", "insecure", "dev-only", "test-only", "ci-only")
 MIDDLEWARE = [MIDDLEWARE[0], "whitenoise.middleware.WhiteNoiseMiddleware", *MIDDLEWARE[1:]]  # noqa: F405
-if not SECRET_KEY or len(SECRET_KEY) < 40:
+if not SECRET_KEY or len(SECRET_KEY) < 40 or any(m in SECRET_KEY.lower() for m in _PLACEHOLDER_MARKERS):
     raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set to a random value of at least 40 characters.")
+_db_password = DATABASES["default"]["PASSWORD"] or ""  # noqa: F405
+if len(_db_password) < 12 or any(m in _db_password.lower() for m in _PLACEHOLDER_MARKERS):
+    raise ImproperlyConfigured("POSTGRES_PASSWORD must be set to a strong value (12+ characters, not the example).")
 
 SESSION_COOKIE_SECURE = env_bool("DJANGO_SECURE_COOKIES", True)
 CSRF_COOKIE_SECURE = env_bool("DJANGO_SECURE_COOKIES", True)

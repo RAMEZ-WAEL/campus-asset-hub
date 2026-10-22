@@ -1,4 +1,4 @@
-# Pinned runtime dependencies. Regenerate from requirements.in (see docs/RUNBOOK.md).
+# Pinned runtime dependencies. Regenerate with scripts/lock-backend.sh.
 Django==5.2.18
 PyYAML==6.0.3
 amqp==5.4.1
@@ -12,7 +12,7 @@ click-repl==0.4.1
 click==8.5.0
 django-cors-headers==4.9.0
 django-filter==26.2
-djangorestframework==3.16.1
+djangorestframework==3.17.2
 drf-spectacular==0.30.0
 gunicorn==26.2.0
 inflection==0.5.1

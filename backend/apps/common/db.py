@@ -5,6 +5,8 @@ from django.db import IntegrityError
 EXCLUSION_VIOLATION = "23P01"
 UNIQUE_VIOLATION = "23505"
 CHECK_VIOLATION = "23514"
+DEADLOCK_DETECTED = "40P01"
+SERIALIZATION_FAILURE = "40001"
 
 
 def sqlstate(exc: IntegrityError) -> str | None:

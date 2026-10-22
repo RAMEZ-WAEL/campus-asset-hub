@@ -9,7 +9,6 @@ from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from drf_spectacular.utils import extend_schema, extend_schema_field, inline_serializer
 from rest_framework import mixins, permissions, serializers, status, viewsets
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.audit import service as audit
@@ -17,6 +16,7 @@ from apps.organization import access
 from apps.organization.models import Membership, MembershipRole
 
 from .models import User
+from .throttles import LoginClientThrottle, LoginUsernameThrottle, PasswordChangeThrottle
 
 
 class MembershipBriefSerializer(serializers.ModelSerializer):
@@ -219,7 +219,7 @@ class LoginSerializer(serializers.Serializer):
 class LoginView(APIView):
     permission_classes = [permissions.AllowAny]
     authentication_classes: list = []
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [LoginClientThrottle, LoginUsernameThrottle]
     throttle_scope = "login"
 
     @extend_schema(request=LoginSerializer, responses={200: MeSerializer}, summary="Log in with a session")
@@ -262,8 +262,8 @@ class MeView(APIView):
 
 
 class PasswordChangeView(APIView):
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "login"
+    # Keyed on the authenticated user, so colleagues behind one NAT don't share a bucket.
+    throttle_classes = [PasswordChangeThrottle]
 
     @extend_schema(
         request=inline_serializer(

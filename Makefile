@@ -5,7 +5,7 @@ PY := backend/.venv/bin/python
 MANAGE := cd backend && $(CURDIR)/$(PY) manage.py
 
 .PHONY: help venv infra up down logs migrate makemigrations seed run worker beat \
-        lint fmt typecheck test-backend test-frontend test-e2e test build check schema
+        lint fmt typecheck test-backend test-frontend test-e2e test build check schema smoke-prod
 
 help:
 	@grep -E '^[a-z-]+:' Makefile | cut -d: -f1 | sort | xargs -n1 echo " make"
@@ -67,6 +67,9 @@ test-e2e:        ## Playwright; needs `make infra`, a seeded DB, and nothing els
 
 build:
 	cd frontend && npm run build
+
+smoke-prod:      ## production config (nginx + gunicorn + prod settings) on :8090, separate compose project
+	scripts/prod-smoke.sh
 
 test: test-backend test-frontend
 
