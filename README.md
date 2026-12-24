@@ -181,3 +181,12 @@ backend/   Django project (config/, apps/*, tests/, conftest.py)
 frontend/  React SPA (src/, e2e/ Playwright specs, nginx.conf, Dockerfile)
 docs/      plan, progress log, decisions, runbook, security, OpenAPI schema, screenshots
 ```
+
+## How this was built
+
+
+The design decisions, the review findings and the checks are written down in [docs](docs/), so you can judge the result yourself.
+
+## Copyright
+
+Copyright (c) 2026 Ramez Wael. All rights reserved. The code is published for viewing as a portfolio project.

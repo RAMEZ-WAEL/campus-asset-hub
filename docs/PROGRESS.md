@@ -50,7 +50,7 @@ Full evidence is in [VERIFICATION.md](VERIFICATION.md).
 ## 2026-10-22 ~14:20 — Phase A–C: backend complete and green
 
 **Done**
-- Project created at `/home/ramez/Projects/campus-asset-hub` (own Git repo, branch `main`). `../design` not modified.
+- Project created at `campus-asset-hub` (own Git repo, branch `main`). `../design` not modified.
 - Docker Compose dev stack defined; `db` (postgres:16) and `redis` (redis:7-alpine) running and healthy on 127.0.0.1:5462/6392.
 - Backend: settings (base/dev/test/prod), custom user, departments/memberships + `access.py`, assets, reservations (GiST exclusion), loans (partial unique), maintenance (state machine + history), append-only audit (trigger), CSV import/export, dashboard, Celery tasks, health, OpenAPI.
 - Seed command `seed_demo` (idempotent, 3 departments, 11 users, 44 assets, loans incl. overdue, reservations, tickets).

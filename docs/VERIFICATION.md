@@ -10,7 +10,7 @@ Commits audited: `3635eaf` (start) → fixes in `71e84eb` and the commit that ad
 
 | # | Check | Command | Result |
 |---|---|---|---|
-| 1 | Repository root and isolation | `git rev-parse --show-toplevel` → `/home/ramez/Projects/campus-asset-hub`; `git remote -v` → none | PASS |
+| 1 | Repository root and isolation | `git rev-parse --show-toplevel` → `campus-asset-hub`; `git remote -v` → none | PASS |
 | 2 | `.env` never committed | `git log --all -- .env backend/.env frontend/.env` → 0 commits | PASS |
 | 3 | Real secret values absent from history | values from `.env` grepped (not printed) in `git log --all -p` → 0 occurrences | PASS |
 | 4 | Secret patterns in tracked files | `git grep` for AWS/GitHub/OpenAI keys, private keys → none. Only committed credentials: test password (`conftest.py`), dev-only demo password, CI throwaway DB password | PASS |
@@ -70,7 +70,7 @@ Audit-process note: an early manual "second client" probe reused the same contai
 ## Reproduce
 
 ```bash
-cd /home/ramez/Projects/campus-asset-hub
+cd campus-asset-hub
 make infra                                   # if the dev stack is not running
 make lint typecheck schema test-backend test-frontend build
 (cd frontend && npm run e2e)

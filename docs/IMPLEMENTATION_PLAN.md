@@ -4,7 +4,7 @@
 
 | Item | Finding |
 |---|---|
-| Project root | `/home/ramez/Projects/campus-asset-hub` (new sibling directory, own Git repo). `../design` left untouched. |
+| Project root | `campus-asset-hub` (new sibling directory, own Git repo). `../design` left untouched. |
 | Python | 3.12.14 used for the backend venv (system default 3.14 is newer than Django 5.2's tested range). |
 | Node | v26 / npm 12 locally; containers and CI use Node 22 LTS. |
 | Docker | Engine 29.9, Compose 5.6. Other unrelated containers run on ports 5450/8072/3080 — this project binds 5462/6392/8010/5183 on 127.0.0.1 only. |
