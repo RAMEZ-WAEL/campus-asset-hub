@@ -9,6 +9,7 @@ asset never has two active loans, even if a code path forgets the lock.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 
 from django.conf import settings
 from django.core.mail import send_mail
@@ -25,6 +26,8 @@ from apps.reservations import services as reservation_services
 from apps.reservations.models import ACTIVE_STATUSES, Reservation, ReservationStatus
 
 from .models import Condition, Loan, LoanStatus
+
+logger = logging.getLogger(__name__)
 
 
 def _audit(actor, loan: Loan, action: str, old: str | None, **meta) -> None:
@@ -135,7 +138,7 @@ def issue_loan(
 
 
 def _lock_active(loan: Loan) -> Loan:
-    loan = Loan.objects.select_for_update().select_related("asset", "borrower").get(pk=loan.pk)
+    loan = Loan.objects.select_for_update(of=("self",)).select_related("asset", "borrower").get(pk=loan.pk)
     if loan.status != LoanStatus.ACTIVE:
         raise InvalidTransition("This loan is already closed.")
     return loan
@@ -178,6 +181,8 @@ def extend_loan(actor, loan: Loan, due_at: dt.datetime, reason: str = "") -> Loa
     _check_due(loan.issued_at, due_at)
     if due_at <= timezone.now():
         raise DomainError("The new due date must be in the future.", code="invalid", field="due_at")
+    if due_at <= loan.due_at:
+        raise DomainError("The new due date must be later than the current one.", code="invalid", field="due_at")
     conflict = (
         Reservation.objects.filter(
             asset=loan.asset, status__in=ACTIVE_STATUSES, starts_at__lt=due_at, ends_at__gt=timezone.now()
@@ -235,70 +240,86 @@ def mark_lost(actor, loan: Loan, notes: str) -> Loan:
 # --- background processing -------------------------------------------------
 
 
-def send_due_reminders(now: dt.datetime | None = None) -> int:
-    """Email borrowers whose loans fall due within the reminder window.
+def _one_line(text: str) -> str:
+    """Mail headers cannot contain line breaks, but an imported asset name can."""
+    return " ".join(text.split())
 
-    Idempotent: a loan is claimed with a conditional UPDATE on
-    ``reminder_sent_at IS NULL`` so concurrent workers never double-send.
+
+def _notify_once(pk: int, field: str, now: dt.datetime, *, subject: str, body: str, action: str) -> bool:
+    """Send one message about a loan at most once, and never lose it.
+
+    The loan is claimed with a conditional UPDATE, so two workers never send the
+    same message. If sending fails the claim is released and the next run tries
+    again; the other loans in this run are not affected.
     """
-    now = now or timezone.now()
-    window_end = now + settings.CAH_DUE_REMINDER_WINDOW
-    sent = 0
-    candidates = Loan.objects.filter(
-        status=LoanStatus.ACTIVE, reminder_sent_at__isnull=True, due_at__gt=now, due_at__lte=window_end
-    ).values_list("pk", flat=True)
-    for pk in list(candidates):
-        claimed = Loan.objects.filter(pk=pk, reminder_sent_at__isnull=True).update(reminder_sent_at=now)
-        if not claimed:
-            continue
-        loan = Loan.objects.select_related("asset", "borrower").get(pk=pk)
-        if loan.borrower.email:
+    claimed = Loan.objects.filter(pk=pk, status=LoanStatus.ACTIVE, **{f"{field}__isnull": True}).update(**{field: now})
+    if not claimed:
+        return False
+    loan = Loan.objects.select_related("asset", "borrower").get(pk=pk)
+    if loan.borrower.email:
+        name = _one_line(loan.asset.name)
+        due = f"{timezone.localtime(loan.due_at):%Y-%m-%d %H:%M %Z}"
+        try:
             send_mail(
-                subject=f"Reminder: {loan.asset.name} is due soon",
+                subject=subject.format(name=name),
                 message=(
                     f"Hello {loan.borrower.display_name},\n\n"
-                    f"{loan.asset.inventory_tag} ({loan.asset.name}) is due back on "
-                    f"{timezone.localtime(loan.due_at):%Y-%m-%d %H:%M %Z}.\n"
+                    + body.format(tag=loan.asset.inventory_tag, name=name, due=due)
+                    + "\n"
                 ),
                 from_email=None,
                 recipient_list=[loan.borrower.email],
             )
-        audit.record(actor=None, action="loan.reminder_sent", entity=loan, department_id=loan.asset.department_id)
-        sent += 1
-    return sent
+        except Exception:
+            logger.exception("Could not send %s for loan %s; it will be retried", action, pk)
+            Loan.objects.filter(pk=pk, **{field: now}).update(**{field: None})
+            return False
+    audit.record(
+        actor=None,
+        action=action,
+        entity=loan,
+        department_id=loan.asset.department_id,
+        metadata={"due_at": loan.due_at},
+    )
+    return True
+
+
+def send_due_reminders(now: dt.datetime | None = None) -> int:
+    """Email borrowers whose loans fall due within the reminder window."""
+    now = now or timezone.now()
+    candidates = Loan.objects.filter(
+        status=LoanStatus.ACTIVE,
+        reminder_sent_at__isnull=True,
+        due_at__gt=now,
+        due_at__lte=now + settings.CAH_DUE_REMINDER_WINDOW,
+    ).values_list("pk", flat=True)
+    return sum(
+        _notify_once(
+            pk,
+            "reminder_sent_at",
+            now,
+            subject="Reminder: {name} is due soon",
+            body="{tag} ({name}) is due back on {due}.",
+            action="loan.reminder_sent",
+        )
+        for pk in list(candidates)
+    )
 
 
 def process_overdue(now: dt.datetime | None = None) -> int:
     """Record and notify newly overdue loans once. Overdue loans stay active."""
     now = now or timezone.now()
-    processed = 0
     candidates = Loan.objects.filter(
         status=LoanStatus.ACTIVE, due_at__lte=now, overdue_notified_at__isnull=True
     ).values_list("pk", flat=True)
-    for pk in list(candidates):
-        claimed = Loan.objects.filter(pk=pk, overdue_notified_at__isnull=True, status=LoanStatus.ACTIVE).update(
-            overdue_notified_at=now
-        )
-        if not claimed:
-            continue
-        loan = Loan.objects.select_related("asset", "borrower").get(pk=pk)
-        if loan.borrower.email:
-            send_mail(
-                subject=f"Overdue: {loan.asset.name}",
-                message=(
-                    f"Hello {loan.borrower.display_name},\n\n"
-                    f"{loan.asset.inventory_tag} ({loan.asset.name}) was due on "
-                    f"{timezone.localtime(loan.due_at):%Y-%m-%d %H:%M %Z}. Please return it as soon as possible.\n"
-                ),
-                from_email=None,
-                recipient_list=[loan.borrower.email],
-            )
-        audit.record(
-            actor=None,
+    return sum(
+        _notify_once(
+            pk,
+            "overdue_notified_at",
+            now,
+            subject="Overdue: {name}",
+            body="{tag} ({name}) was due on {due}. Please return it as soon as possible.",
             action="loan.overdue",
-            entity=loan,
-            department_id=loan.asset.department_id,
-            metadata={"due_at": loan.due_at},
         )
-        processed += 1
-    return processed
+        for pk in list(candidates)
+    )

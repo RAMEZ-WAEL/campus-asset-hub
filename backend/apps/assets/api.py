@@ -1,4 +1,5 @@
 import django_filters
+from django.db import transaction
 from django.db.models import Case, CharField, F, Q, Value, When
 from drf_spectacular.utils import OpenApiTypes, extend_schema, inline_serializer
 from rest_framework import mixins, serializers, viewsets
@@ -27,6 +28,13 @@ class CategorySerializer(serializers.ModelSerializer):
         model = Category
         fields = ["id", "name", "description"]
 
+    def validate_name(self, value: str) -> str:
+        # Imports match category names without case, so "laptop" and "Laptop" cannot both exist.
+        others = Category.objects.exclude(pk=self.instance.pk) if self.instance else Category.objects.all()
+        if others.filter(name__iexact=value).exists():
+            raise serializers.ValidationError("A category with this name already exists.")
+        return value
+
 
 class CanManageCategories(BasePermission):
     def has_permission(self, request, view):
@@ -48,6 +56,25 @@ class CategoryViewSet(
     permission_classes = [CanManageCategories]
     search_fields = ["name"]
     pagination_class = None
+    FIELDS_AUDITED = ["name", "description"]
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        category = serializer.save()
+        audit.record(
+            actor=self.request.user,
+            action="category.created",
+            entity=category,
+            changes=audit.diff({}, audit.snapshot(category, self.FIELDS_AUDITED)),
+        )
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        before = audit.snapshot(serializer.instance, self.FIELDS_AUDITED)
+        category = serializer.save()
+        changes = audit.diff(before, audit.snapshot(category, self.FIELDS_AUDITED))
+        if changes:
+            audit.record(actor=self.request.user, action="category.updated", entity=category, changes=changes)
 
 
 class DepartmentRefSerializer(serializers.ModelSerializer):
@@ -59,7 +86,7 @@ class DepartmentRefSerializer(serializers.ModelSerializer):
 class AssetSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source="category.name", read_only=True)
     department_detail = DepartmentRefSerializer(source="department", read_only=True)
-    custodian_detail = UserSummarySerializer(source="custodian", read_only=True)
+    custodian_detail = UserSummarySerializer(source="custodian", read_only=True, allow_null=True)
     is_available = serializers.BooleanField(read_only=True)
     has_active_loan = serializers.BooleanField(read_only=True)
     can_manage = serializers.SerializerMethodField()
@@ -110,13 +137,19 @@ class AssetSerializer(serializers.ModelSerializer):
         value = value.strip().upper()
         if not value:
             raise serializers.ValidationError("Inventory tag is required.")
+        # Checked again here because upper-casing can make a tag longer ("ß" becomes "SS").
+        limit = Asset._meta.get_field("inventory_tag").max_length
+        if len(value) > limit:
+            raise serializers.ValidationError(f"Ensure this field has no more than {limit} characters.")
         return value
 
     def validate_serial_number(self, value: str) -> str:
         return value.strip()
 
     def validate(self, attrs):
-        purchase, warranty = attrs.get("purchase_date"), attrs.get("warranty_expires")
+        # A partial update may send only one of the two dates; compare it with the stored one.
+        purchase = attrs.get("purchase_date", getattr(self.instance, "purchase_date", None))
+        warranty = attrs.get("warranty_expires", getattr(self.instance, "warranty_expires", None))
         if purchase and warranty and warranty < purchase:
             raise serializers.ValidationError(
                 {"warranty_expires": ["Warranty cannot expire before the purchase date."]}

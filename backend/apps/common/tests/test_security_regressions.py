@@ -3,7 +3,6 @@
 import datetime as dt
 
 import pytest
-from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -16,30 +15,22 @@ from apps.reservations import services as reservations
 pytestmark = pytest.mark.django_db
 
 
-def test_forged_forwarded_for_cannot_reset_login_throttle(users, settings):
-    from rest_framework.throttling import ScopedRateThrottle
-
-    cache.clear()
-    original = ScopedRateThrottle.THROTTLE_RATES
-    ScopedRateThrottle.THROTTLE_RATES = {"login": "3/min", "import": "9/min"}
-    try:
-        client = APIClient(enforce_csrf_checks=True)
-        client.get("/api/v1/auth/csrf/")
-        token = client.cookies["cah_csrftoken"].value
-        codes = [
-            client.post(
-                "/api/v1/auth/login/",
-                {"username": "eng_staff", "password": "guess"},
-                format="json",
-                HTTP_X_CSRFTOKEN=token,
-                HTTP_X_FORWARDED_FOR=f"10.0.0.{i}",
-            ).status_code
-            for i in range(5)
-        ]
-        assert codes[3:] == [429, 429]
-    finally:
-        ScopedRateThrottle.THROTTLE_RATES = original
-        cache.clear()
+def test_forged_forwarded_for_cannot_reset_login_throttle(users, rates):
+    rates(login="3/min")
+    client = APIClient(enforce_csrf_checks=True)
+    client.get("/api/v1/auth/csrf/")
+    token = client.cookies["cah_csrftoken"].value
+    codes = [
+        client.post(
+            "/api/v1/auth/login/",
+            {"username": "eng_staff", "password": "guess"},
+            format="json",
+            HTTP_X_CSRFTOKEN=token,
+            HTTP_X_FORWARDED_FOR=f"10.0.0.{i}",
+        ).status_code
+        for i in range(5)
+    ]
+    assert codes[3:] == [429, 429]
 
 
 def test_borrower_cannot_probe_hidden_serials_or_custodians(client_for, make_asset, users):
@@ -87,7 +78,10 @@ def test_directory_department_filter_cannot_reveal_other_departments(client_for,
 def test_asset_history_hides_previous_department_events(client_for, make_asset, users, depts):
     asset = make_asset("eng")
     start = timezone.now() + dt.timedelta(days=1)
-    reservations.request_reservation(users["eng_borrower"], asset, start, start + dt.timedelta(hours=1), "eng secret")
+    booking = reservations.request_reservation(
+        users["eng_borrower"], asset, start, start + dt.timedelta(hours=1), "eng secret"
+    )
+    reservations.cancel(users["eng_borrower"], booking)  # an asset with upcoming reservations cannot move
     Membership.objects.create(user=users["eng_manager"], department=depts["lib"], role="manager")
     client_for("eng_manager").patch(f"/api/v1/assets/{asset.id}/", {"department": depts["lib"].id})
     events = client_for("lib_staff").get(f"/api/v1/assets/{asset.id}/history/").data["results"]

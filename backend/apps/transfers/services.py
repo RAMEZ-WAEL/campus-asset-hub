@@ -15,6 +15,8 @@ from .models import ImportJob, ImportStatus
 
 logger = logging.getLogger(__name__)
 
+UNFINISHED = (ImportStatus.QUEUED, ImportStatus.PROCESSING)
+
 
 def _fail(job: ImportJob, errors: list[dict]) -> ImportJob:
     job.status = ImportStatus.FAILED
@@ -50,37 +52,61 @@ def start_import(actor, department, filename: str, raw: bytes) -> ImportJob:
     if len(rows) > settings.CAH_IMPORT_ASYNC_THRESHOLD:
         from .tasks import run_import
 
-        transaction.on_commit(lambda: run_import.delay(job.pk))
+        def enqueue() -> None:
+            try:
+                run_import.delay(job.pk)
+            except Exception:
+                # Broker down: say so now instead of leaving the job "queued" for ever.
+                logger.exception("Import %s could not be queued", job.pk)
+                _fail(
+                    job,
+                    [
+                        {
+                            "row": None,
+                            "column": None,
+                            "message": "Large imports are not available right now. Please try again later.",
+                        }
+                    ],
+                )
+
+        transaction.on_commit(enqueue)
         return job
     return process_import(job.pk)
 
 
 def process_import(job_id: int) -> ImportJob:
-    """Idempotent: a job that already finished is returned unchanged."""
-    with transaction.atomic():
-        job = ImportJob.objects.select_for_update().get(pk=job_id)
-        if job.status in (ImportStatus.SUCCEEDED, ImportStatus.FAILED):
-            return job
-        job.status = ImportStatus.PROCESSING
-        job.save(update_fields=["status", "updated_at"])
+    """Idempotent: a job that already finished is returned unchanged.
 
-    rows = csv_io.read_rows(job.payload)
-    result = csv_io.validate_rows(rows)
-    if result.errors:
-        return _fail(job, result.errors)
+    The queue can deliver a job twice (a worker is killed, a connection drops).
+    The assets and the "succeeded" status are therefore committed together, with
+    the job row locked: a second delivery either waits and finds a finished job,
+    or finds nothing written and starts again.
+    """
+    jobs = ImportJob.objects
+    started = jobs.filter(pk=job_id, status__in=UNFINISHED).update(status=ImportStatus.PROCESSING)
+    if not started:
+        return jobs.get(pk=job_id)
     try:
-        created = csv_io.apply_import(job, result.rows)
+        with transaction.atomic():
+            job = jobs.select_for_update().get(pk=job_id)
+            if job.status not in UNFINISHED:
+                return job
+            result = csv_io.validate_rows(csv_io.read_rows(job.payload))
+            if result.errors:
+                return _fail(job, result.errors)
+            created = csv_io.apply_import(job, result.rows)
+            job.status = ImportStatus.SUCCEEDED
+            job.created_count = created
+            job.errors = []
+            job.payload = ""
+            job.finished_at = timezone.now()
+            job.save(update_fields=["status", "created_count", "errors", "payload", "finished_at", "updated_at"])
+            return job
     except IntegrityError:
+        job = jobs.get(pk=job_id)
         # A concurrent import or edit claimed a tag/serial between validation and insert.
         logger.info("Import %s lost a uniqueness race", job.pk)
         return _fail(
             job,
             [{"row": None, "column": None, "message": "Another change created conflicting assets. Retry the import."}],
         )
-    job.status = ImportStatus.SUCCEEDED
-    job.created_count = created
-    job.errors = []
-    job.payload = ""
-    job.finished_at = timezone.now()
-    job.save(update_fields=["status", "created_count", "errors", "payload", "finished_at", "updated_at"])
-    return job

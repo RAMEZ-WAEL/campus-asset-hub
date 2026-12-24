@@ -13,6 +13,7 @@ from apps.assets.models import Asset, AssetStatus
 from apps.assets.services import with_availability
 from apps.audit.api import AuditEventSerializer
 from apps.audit.models import AuditEvent
+from apps.common.params import query_id
 from apps.loans.models import Loan, LoanStatus
 from apps.maintenance.models import OPEN_STATUSES, MaintenanceTicket
 from apps.organization import access
@@ -45,15 +46,15 @@ class DashboardView(APIView):
     def get(self, request):
         user = request.user
         now = timezone.now()
-        dept = request.query_params.get("department")
+        dept = query_id(request.query_params.get("department"))
         staff_ids = access.department_ids(user, MembershipRole.STAFF)
         manager_ids = access.department_ids(user, MembershipRole.MANAGER)
 
         def limit(qs, field):
             if staff_ids is not None:
                 qs = qs.filter(**{f"{field}__in": staff_ids})
-            if dept and dept.isdigit():
-                qs = qs.filter(**{field: int(dept)})
+            if dept is not None:
+                qs = qs.filter(**{field: dept})
             return qs
 
         assets = limit(Asset.objects.all(), "department_id")

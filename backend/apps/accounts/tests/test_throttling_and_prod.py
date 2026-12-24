@@ -6,25 +6,9 @@ import sys
 from pathlib import Path
 
 import pytest
-from django.core.cache import cache
 from rest_framework.test import APIClient
-from rest_framework.throttling import SimpleRateThrottle
 
 BACKEND = Path(__file__).resolve().parents[3]
-
-
-@pytest.fixture
-def rates(monkeypatch):
-    def _set(**overrides):
-        monkeypatch.setattr(
-            SimpleRateThrottle,
-            "THROTTLE_RATES",
-            {"login": "1000/min", "login_user": "1000/min", "password": "1000/min", "import": "1000/min", **overrides},
-        )
-
-    cache.clear()
-    yield _set
-    cache.clear()
 
 
 def attempt(client, username, forwarded_for=None):

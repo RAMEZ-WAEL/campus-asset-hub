@@ -2084,6 +2084,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/UserSummary'
           readOnly: true
+          nullable: true
         status:
           allOf:
           - $ref: '#/components/schemas/AssetStatusEnum'
@@ -2625,6 +2626,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/UserSummary'
           readOnly: true
+          nullable: true
         return_condition:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
@@ -3097,9 +3099,11 @@ components:
         current_password:
           type: string
           minLength: 1
+          maxLength: 256
         new_password:
           type: string
           minLength: 1
+          maxLength: 256
       required:
       - current_password
       - new_password
@@ -3255,6 +3259,7 @@ components:
           type: string
           writeOnly: true
           minLength: 10
+          maxLength: 256
     ReasonRequest:
       type: object
       properties:
@@ -3294,6 +3299,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/UserSummary'
           readOnly: true
+          nullable: true
         decided_at:
           type: string
           format: date-time
@@ -3457,6 +3463,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/UserSummary'
           readOnly: true
+          nullable: true
         cost:
           type: string
           format: decimal
@@ -3642,6 +3649,7 @@ components:
           type: string
           writeOnly: true
           minLength: 10
+          maxLength: 256
       required:
       - email
       - username

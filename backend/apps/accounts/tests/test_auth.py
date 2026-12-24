@@ -67,32 +67,16 @@ def test_inactive_user_cannot_log_in(users):
     assert response.status_code == 400
 
 
-def test_login_is_rate_limited(users, settings):
-    from django.core.cache import cache
-
-    cache.clear()
-    settings.REST_FRAMEWORK = {
-        **settings.REST_FRAMEWORK,
-        "DEFAULT_THROTTLE_RATES": {"login": "3/min", "import": "9/min"},
-    }
-    from rest_framework.throttling import ScopedRateThrottle
-
-    ScopedRateThrottle.THROTTLE_RATES = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
-    try:
-        client, token = csrf_client()
-        codes = [
-            client.post(
-                "/api/v1/auth/login/", {"username": "x", "password": "y"}, format="json", HTTP_X_CSRFTOKEN=token
-            ).status_code
-            for _ in range(5)
-        ]
-        assert codes[:3] == [400, 400, 400]
-        assert codes[3] == 429
-    finally:
-        from django.conf import settings as live
-
-        ScopedRateThrottle.THROTTLE_RATES = live.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
-        cache.clear()
+def test_login_is_rate_limited(users, rates):
+    rates(login="3/min")
+    client, token = csrf_client()
+    codes = [
+        client.post(
+            "/api/v1/auth/login/", {"username": "x", "password": "y"}, format="json", HTTP_X_CSRFTOKEN=token
+        ).status_code
+        for _ in range(5)
+    ]
+    assert codes == [400, 400, 400, 429, 429]
 
 
 def test_anonymous_requests_are_rejected(db):

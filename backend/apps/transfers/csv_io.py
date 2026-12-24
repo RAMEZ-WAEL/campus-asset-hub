@@ -102,7 +102,7 @@ def template_csv() -> str:
 def decode(raw: bytes) -> str:
     if len(raw) > settings.CAH_IMPORT_MAX_BYTES:
         raise ImportFileError(f"The file is larger than {settings.CAH_IMPORT_MAX_BYTES // 1024} KB.")
-    if b"\x00" in raw[:4096]:
+    if b"\x00" in raw:
         raise ImportFileError("The file does not look like a text CSV file.")
     try:
         return raw.decode("utf-8-sig")
@@ -110,27 +110,45 @@ def decode(raw: bytes) -> str:
         raise ImportFileError("The file must be UTF-8 encoded.") from exc
 
 
-def read_rows(text: str) -> list[dict[str, str]]:
+# Key under which a parsed row carries its position in the file. It is not a
+# legal column name, so it can never collide with one.
+ROW_NUMBER = "#row"
+
+
+def _delimiter(text: str) -> str:
+    """Comma, or semicolon as Excel writes in locales with a decimal comma (Turkish, German, French...)."""
+    header = text.lstrip().split("\n", 1)[0]
+    return ";" if header.count(";") > header.count(",") else ","
+
+
+def read_rows(text: str) -> list[dict]:
+    """Parse the file. Blank rows are skipped but still counted, so reported
+    row numbers match what the person sees in a spreadsheet."""
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=_delimiter(text))
     try:
-        reader = csv.DictReader(io.StringIO(text, newline=""))
-        header = [h.strip().lower() for h in (reader.fieldnames or [])]
+        header = [h.strip().lower() for h in next(reader, [])]
     except csv.Error as exc:
         raise ImportFileError(f"The CSV could not be parsed: {exc}") from exc
-    if not header:
+    if not any(header):
         raise ImportFileError("The file is empty.")
+    repeated = sorted({h for h in header if header.count(h) > 1})
+    if repeated:
+        raise ImportFileError(f"Column(s) listed more than once: {', '.join(repeated)}.")
     missing = REQUIRED - set(header)
     if missing:
         raise ImportFileError(f"Missing required column(s): {', '.join(sorted(missing))}.")
     unknown = set(header) - set(COLUMNS)
     if unknown:
         raise ImportFileError(f"Unknown column(s): {', '.join(sorted(unknown))}. Download the template.")
-    reader.fieldnames = header
-    rows = []
+    rows: list[dict] = []
     try:
-        for raw_row in reader:
-            if None in raw_row:
-                raise ImportFileError(f"Row {reader.line_num} has more values than the header.")
-            rows.append({k: (v or "").strip() for k, v in raw_row.items()})
+        for number, values in enumerate(reader, start=2):
+            cells = [v.strip() for v in values]
+            if not any(cells):
+                continue
+            if any(cells[len(header) :]):
+                raise ImportFileError(f"Row {number} has more values than the header.")
+            rows.append({ROW_NUMBER: number, **dict(zip(header, cells + [""] * len(header), strict=False))})
             if len(rows) > settings.CAH_IMPORT_MAX_ROWS:
                 raise ImportFileError(f"The file has more than {settings.CAH_IMPORT_MAX_ROWS} rows.")
     except csv.Error as exc:
@@ -146,7 +164,7 @@ def _parse_date(value: str) -> dt.date | None:
     return dt.date.fromisoformat(value)
 
 
-def validate_rows(rows: list[dict[str, str]]) -> ValidationResult:
+def validate_rows(rows: list[dict]) -> ValidationResult:
     result = ValidationResult()
     categories = {name.lower(): pk for pk, name in Category.objects.values_list("pk", "name")}
     tags_in_file: dict[str, int] = {}
@@ -159,13 +177,16 @@ def validate_rows(rows: list[dict[str, str]]) -> ValidationResult:
         Asset.objects.annotate(s=Lower("serial_number")).filter(s__in=serials).values_list("s", flat=True)
     )
 
-    for index, row in enumerate(rows, start=2):
+    for row in rows:
+        index = row[ROW_NUMBER]
         clean: dict = {}
         for column in REQUIRED:
             if not row.get(column):
                 result.add(index, column, "This value is required.")
         for column, limit in MAX_LENGTHS.items():
-            if len(row.get(column, "")) > limit:
+            # Tags are stored upper-case, which can be longer than what was typed ("ß" becomes "SS").
+            text = row.get(column, "")
+            if len(text.upper() if column == "inventory_tag" else text) > limit:
                 result.add(index, column, f"Must be at most {limit} characters.")
 
         tag = row.get("inventory_tag", "").upper()
@@ -203,9 +224,13 @@ def validate_rows(rows: list[dict[str, str]]) -> ValidationResult:
         if cost:
             try:
                 value = decimal.Decimal(cost)
-                if not value.is_finite() or value < 0 or value >= decimal.Decimal("1e10"):
+                if not value.is_finite() or value < 0:
                     raise decimal.InvalidOperation
-                clean["purchase_cost"] = value.quantize(decimal.Decimal("0.01"))
+                value = value.quantize(decimal.Decimal("0.01"))
+                # Compared after rounding: 9999999999.999 rounds up to a number the column cannot hold.
+                if value >= decimal.Decimal("1e10"):
+                    raise decimal.InvalidOperation
+                clean["purchase_cost"] = value
             except decimal.InvalidOperation:
                 result.add(index, "purchase_cost", "Must be a non-negative number.")
 
@@ -290,6 +315,13 @@ class Echo:
 
 
 def stream_csv(rows):
+    """CSV text, one row at a time.
+
+    It starts with a byte order mark: Excel reads UTF-8 correctly only with one,
+    and shows "ş", "é" or Arabic names as garbage without it. The importer
+    accepts files with or without the mark.
+    """
+    yield "\ufeff"
     writer = csv.writer(Echo())
     for row in rows:
         yield writer.writerow(row)

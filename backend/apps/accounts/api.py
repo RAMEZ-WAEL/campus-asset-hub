@@ -3,15 +3,16 @@
 from django.contrib.auth import authenticate, login, logout, password_validation, update_session_auth_hash
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
-from drf_spectacular.utils import extend_schema, extend_schema_field, inline_serializer
+from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import mixins, permissions, serializers, status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.audit import service as audit
+from apps.common.params import query_id
 from apps.organization import access
 from apps.organization.models import Membership, MembershipRole
 
@@ -64,7 +65,9 @@ class MeSerializer(serializers.ModelSerializer):
 class UserAdminSerializer(serializers.ModelSerializer):
     """Used by system administrators only."""
 
-    password = serializers.CharField(write_only=True, required=False, min_length=10, style={"input_type": "password"})
+    password = serializers.CharField(
+        write_only=True, required=False, min_length=10, max_length=256, style={"input_type": "password"}
+    )
     display_name = serializers.CharField(read_only=True)
     memberships = MembershipBriefSerializer(many=True, read_only=True)
 
@@ -86,9 +89,20 @@ class UserAdminSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["date_joined", "last_login"]
 
+    def validate_username(self, value: str) -> str:
+        """Usernames identify people when adding members, so they must be unambiguous.
+
+        "Sam" and "sam" would look like the same person, and a username equal to
+        somebody else's email would make a lookup by email match two accounts.
+        """
+        others = User.objects.exclude(pk=self.instance.pk) if self.instance is not None else User.objects.all()
+        if others.filter(Q(username__iexact=value) | Q(email__iexact=value)).exists():
+            raise serializers.ValidationError("This username is already used by another account.")
+        return value
+
     def validate_email(self, value: str) -> str:
         value = value.strip()
-        qs = User.objects.filter(email__iexact=value)
+        qs = User.objects.filter(Q(email__iexact=value) | Q(username__iexact=value))
         if self.instance is not None:
             qs = qs.exclude(pk=self.instance.pk)
         if not value:
@@ -149,6 +163,10 @@ class UserAdminSerializer(serializers.ModelSerializer):
                 changes=changes,
                 metadata={"password_reset": bool(password)},
             )
+        request = self.context["request"]
+        if password and user.pk == request.user.pk and hasattr(request, "session"):
+            # A new password invalidates every session; keep the one that made the change.
+            update_session_auth_hash(request, user)
         return user
 
 
@@ -191,10 +209,10 @@ class DirectoryViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def get_queryset(self):
         qs = User.objects.filter(is_active=True)
         ids = access.department_ids(self.request.user, MembershipRole.STAFF)
-        requested = self.request.query_params.get("department", "")
-        if requested.isdigit():
+        requested = query_id(self.request.query_params.get("department"))
+        if requested is not None:
             # Narrow inside the caller's scope with a single join; never widen it.
-            wanted = {int(requested)}
+            wanted = {requested}
             ids = wanted if ids is None else ids & wanted
         if ids is not None:
             qs = qs.filter(memberships__department_id__in=ids)
@@ -261,20 +279,21 @@ class MeView(APIView):
         return Response(MeSerializer(request.user).data)
 
 
+class PasswordChangeSerializer(serializers.Serializer):
+    current_password = serializers.CharField(max_length=256, trim_whitespace=False)
+    new_password = serializers.CharField(max_length=256, trim_whitespace=False)
+
+
 class PasswordChangeView(APIView):
     # Keyed on the authenticated user, so colleagues behind one NAT don't share a bucket.
     throttle_classes = [PasswordChangeThrottle]
 
-    @extend_schema(
-        request=inline_serializer(
-            "PasswordChange",
-            {"current_password": serializers.CharField(), "new_password": serializers.CharField()},
-        ),
-        responses={204: None},
-    )
+    @extend_schema(request=PasswordChangeSerializer, responses={204: None})
     def post(self, request):
-        current = request.data.get("current_password", "")
-        new = request.data.get("new_password", "")
+        payload = PasswordChangeSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        current = payload.validated_data["current_password"]
+        new = payload.validated_data["new_password"]
         if not request.user.check_password(current):
             raise serializers.ValidationError({"current_password": ["The current password is incorrect."]})
         try:

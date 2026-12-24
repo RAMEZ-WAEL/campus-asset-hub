@@ -23,7 +23,9 @@ class LoginUsernameThrottle(SimpleRateThrottle):
     scope = "login_user"
 
     def get_cache_key(self, request, view):
-        username = str(request.data.get("username", "")).strip().lower() if hasattr(request, "data") else ""
+        # The body may be any JSON value; the serializer rejects it after throttling.
+        data = getattr(request, "data", None)
+        username = str(data.get("username", "")).strip().lower() if isinstance(data, dict) else ""
         if not username:
             return None
         digest = hashlib.sha256(username.encode()).hexdigest()[:32]

@@ -1,14 +1,15 @@
 import django_filters
-from django.db.models import Q
+from django.db.models import Case, IntegerField, Q, Value, When
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
+from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.response import Response
 
 from apps.accounts.api import UserSummarySerializer
 from apps.accounts.models import User
 from apps.assets.models import Asset
-from apps.common.filters import FilterSet
+from apps.common.filters import FilterBackend, FilterSet
 from apps.organization import access
 from apps.organization.models import MembershipRole
 from apps.reservations.api import AssetRefSerializer
@@ -32,7 +33,7 @@ class TicketSerializer(serializers.ModelSerializer):
     )
     asset_detail = AssetRefSerializer(source="asset", read_only=True)
     reporter = UserSummarySerializer(read_only=True)
-    assignee_detail = UserSummarySerializer(source="assignee", read_only=True)
+    assignee_detail = UserSummarySerializer(source="assignee", read_only=True, allow_null=True)
     history = StatusChangeSerializer(many=True, read_only=True)
     can_manage = serializers.SerializerMethodField()
 
@@ -130,6 +131,18 @@ class TicketFilter(FilterSet):
         return qs.filter(status__in=OPEN_STATUSES) if value else qs.exclude(status__in=OPEN_STATUSES)
 
 
+class SeverityOrderingFilter(OrderingFilter):
+    """``ordering=priority`` means severity; the stored words would sort alphabetically."""
+
+    def filter_queryset(self, request, queryset, view):
+        ordering = self.get_ordering(request, queryset, view) or ()
+        if any(term.lstrip("-") == "priority" for term in ordering):
+            rank = [When(priority=value, then=Value(i)) for i, value in enumerate(MaintenancePriority.values)]
+            queryset = queryset.annotate(severity=Case(*rank, output_field=IntegerField()))
+            ordering = [term.replace("priority", "severity") for term in ordering]
+        return queryset.order_by(*ordering) if ordering else queryset
+
+
 class TicketViewSet(
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
@@ -140,6 +153,7 @@ class TicketViewSet(
     serializer_class = TicketSerializer
     filterset_class = TicketFilter
     search_fields = ["title", "description", "asset__inventory_tag", "asset__name"]
+    filter_backends = [FilterBackend, SearchFilter, SeverityOrderingFilter]
     ordering_fields = ["created_at", "priority", "status", "updated_at"]
     ordering = ["-created_at"]
     http_method_names = ["get", "post", "patch", "head", "options"]

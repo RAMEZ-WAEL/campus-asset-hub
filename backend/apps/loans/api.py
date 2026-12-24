@@ -26,7 +26,7 @@ class LoanSerializer(serializers.ModelSerializer):
     asset_detail = AssetRefSerializer(source="asset", read_only=True)
     borrower_detail = UserSummarySerializer(source="borrower", read_only=True)
     issued_by = UserSummarySerializer(read_only=True)
-    closed_by = UserSummarySerializer(read_only=True)
+    closed_by = UserSummarySerializer(read_only=True, allow_null=True)
     is_overdue = serializers.SerializerMethodField()
     can_manage = serializers.SerializerMethodField()
 

@@ -39,6 +39,12 @@ class DepartmentSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["created_at"]
 
+    def validate_code(self, value: str) -> str:
+        others = Department.objects.exclude(pk=self.instance.pk) if self.instance else Department.objects.all()
+        if others.filter(code__iexact=value).exists():
+            raise serializers.ValidationError("A department with this code already exists.")
+        return value
+
     def get_my_role(self, dept) -> str | None:
         user = self.context["request"].user
         if user.has_global_access:
@@ -73,10 +79,12 @@ class DepartmentViewSet(
             qs = qs.filter(is_active=True)
         return qs.order_by("name")
 
+    @transaction.atomic
     def perform_create(self, serializer):
         dept = serializer.save()
         audit.record(actor=self.request.user, action="department.created", entity=dept, department_id=dept.id)
 
+    @transaction.atomic
     def perform_update(self, serializer):
         before = audit.snapshot(serializer.instance, ["code", "name", "description", "is_active"])
         dept = serializer.save()
@@ -113,11 +121,15 @@ class MembershipSerializer(serializers.ModelSerializer):
             if "user" not in attrs:
                 if not username:
                     raise serializers.ValidationError({"username": ["Provide a username or user id."]})
-                user = (
-                    User.objects.filter(is_active=True)
-                    .filter(Q(username__iexact=username) | Q(email__iexact=username))
-                    .first()
-                )
+                active = User.objects.filter(is_active=True)
+                user = active.filter(username=username).first()
+                if user is None:
+                    matches = list(active.filter(Q(username__iexact=username) | Q(email__iexact=username))[:2])
+                    if len(matches) > 1:
+                        raise serializers.ValidationError(
+                            {"username": ["More than one user matches. Type the username exactly as it is written."]}
+                        )
+                    user = matches[0] if matches else None
                 if user is None:
                     raise serializers.ValidationError({"username": ["No active user matches this username or email."]})
                 attrs["user"] = user

@@ -19,6 +19,7 @@ import datetime as dt
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.assets.models import Asset, AssetStatus
@@ -31,6 +32,18 @@ from apps.organization.models import MembershipRole
 from .models import ACTIVE_STATUSES, TRANSITIONS, Reservation, ReservationStatus
 
 START_GRACE = dt.timedelta(minutes=5)
+
+
+def _lock(reservation: Reservation) -> Reservation:
+    """Lock the asset, then the reservation.
+
+    Issuing a loan and retiring an asset lock in that order, so every path must:
+    the opposite order deadlocks when both run at once. The asset row is locked
+    on its own because ``select_related`` with ``FOR UPDATE`` would lock both
+    rows in whatever order the query plan visits them.
+    """
+    Asset.objects.select_for_update().get(pk=reservation.asset_id)
+    return Reservation.objects.select_for_update(of=("self",)).select_related("asset").get(pk=reservation.pk)
 
 
 def _transition(reservation: Reservation, to: str) -> None:
@@ -107,12 +120,14 @@ def request_reservation(actor, asset: Asset, starts_at: dt.datetime, ends_at: dt
 
 @transaction.atomic
 def approve(actor, reservation: Reservation) -> Reservation:
-    reservation = Reservation.objects.select_for_update().select_related("asset").get(pk=reservation.pk)
+    reservation = _lock(reservation)
     access.require_role(actor, reservation.asset.department_id, MembershipRole.STAFF)
     if reservation.requester_id == actor.id and not actor.has_global_access:
         raise DomainError("You cannot approve your own reservation.", code="self_approval")
     if reservation.asset.status != AssetStatus.IN_SERVICE:
         raise DomainError("The asset is not in service, so this reservation cannot be approved.")
+    if not reservation.asset.is_loanable:
+        raise DomainError("The asset is no longer available for loans, so this reservation cannot be approved.")
     if reservation.ends_at <= timezone.now():
         raise DomainError("This reservation has already ended.")
     old = reservation.status
@@ -126,7 +141,7 @@ def approve(actor, reservation: Reservation) -> Reservation:
 
 @transaction.atomic
 def reject(actor, reservation: Reservation, reason: str) -> Reservation:
-    reservation = Reservation.objects.select_for_update().select_related("asset").get(pk=reservation.pk)
+    reservation = _lock(reservation)
     access.require_role(actor, reservation.asset.department_id, MembershipRole.STAFF)
     if not reason or not reason.strip():
         raise DomainError("A rejection reason is required.", code="invalid", field="reason")
@@ -142,7 +157,7 @@ def reject(actor, reservation: Reservation, reason: str) -> Reservation:
 
 @transaction.atomic
 def cancel(actor, reservation: Reservation, reason: str = "") -> Reservation:
-    reservation = Reservation.objects.select_for_update().select_related("asset").get(pk=reservation.pk)
+    reservation = _lock(reservation)
     is_owner = reservation.requester_id == actor.id
     if not is_owner:
         access.require_role(actor, reservation.asset.department_id, MembershipRole.STAFF)
@@ -170,9 +185,10 @@ def cancel_future_for_asset(asset: Asset, *, actor, reason: str) -> int:
     now = timezone.now()
     count = 0
     for reservation in (
-        Reservation.objects.select_for_update()
+        Reservation.objects.select_for_update(of=("self",))
         .select_related("asset")
         .filter(asset=asset, status__in=ACTIVE_STATUSES, ends_at__gt=now)
+        .order_by("pk")
     ):
         old = reservation.status
         reservation.status = ReservationStatus.CANCELLED
@@ -189,10 +205,15 @@ def expire_stale(now: dt.datetime | None = None) -> int:
     """Pending requests whose start has passed, and approved reservations
     that ended without a loan, become ``expired``. Idempotent."""
     now = now or timezone.now()
-    stale = Reservation.objects.select_for_update(skip_locked=True).select_related("asset").filter(
-        status=ReservationStatus.PENDING, starts_at__lte=now
-    ) | Reservation.objects.select_for_update(skip_locked=True).select_related("asset").filter(
-        status=ReservationStatus.APPROVED, ends_at__lte=now
+    # Only the reservation rows are locked, and rows somebody else is working on
+    # are skipped until the next run, so this job never blocks a user.
+    stale = (
+        Reservation.objects.select_for_update(skip_locked=True, of=("self",))
+        .select_related("asset")
+        .filter(
+            Q(status=ReservationStatus.PENDING, starts_at__lte=now)
+            | Q(status=ReservationStatus.APPROVED, ends_at__lte=now)
+        )
     )
     count = 0
     for reservation in stale:

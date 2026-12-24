@@ -11,7 +11,7 @@ import logging
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import IntegrityError, OperationalError
+from django.db import DataError, IntegrityError, OperationalError
 from django.http import Http404
 from rest_framework import exceptions, status
 from rest_framework.response import Response
@@ -58,6 +58,14 @@ def api_exception_handler(exc, context):
         return Response(
             {"detail": "The request conflicts with existing data.", "code": "conflict"},
             status=status.HTTP_409_CONFLICT,
+        )
+
+    if isinstance(exc, DataError):
+        # A value the column cannot hold (too long, out of range) is the caller's mistake, not a crash.
+        logger.warning("Value rejected by the database: %s", exc.__class__.__name__)
+        return Response(
+            {"detail": "A value is too long or out of range.", "code": "invalid"},
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
     if isinstance(exc, OperationalError):

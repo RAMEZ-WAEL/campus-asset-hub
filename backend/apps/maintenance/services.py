@@ -106,7 +106,9 @@ def open_ticket(
 
 @transaction.atomic
 def update_ticket(actor, ticket: MaintenanceTicket, data: dict[str, Any]) -> MaintenanceTicket:
-    ticket = MaintenanceTicket.objects.select_for_update().select_related("asset").get(pk=ticket.pk)
+    # Asset first, then ticket: the same order as ``transition``.
+    Asset.objects.select_for_update().get(pk=ticket.asset_id)
+    ticket = MaintenanceTicket.objects.select_for_update(of=("self",)).select_related("asset").get(pk=ticket.pk)
     access.require_role(actor, ticket.asset.department_id, MembershipRole.STAFF)
     if not ticket.is_open:
         raise DomainError("Closed tickets cannot be edited.")

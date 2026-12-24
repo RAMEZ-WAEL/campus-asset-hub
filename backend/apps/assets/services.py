@@ -78,6 +78,18 @@ def _validate_custodian(custodian, department_id: int) -> None:
         raise DomainError("The custodian must be a member of the asset's department.", field="custodian")
 
 
+def _has_upcoming_reservations(asset: Asset) -> bool:
+    from apps.reservations.models import ACTIVE_STATUSES
+
+    return asset.reservations.filter(status__in=ACTIVE_STATUSES, ends_at__gt=timezone.now()).exists()
+
+
+def _open_ticket_statuses():
+    from apps.maintenance.models import OPEN_STATUSES
+
+    return OPEN_STATUSES
+
+
 @transaction.atomic
 def create_asset(actor, data: dict[str, Any]) -> Asset:
     department = data["department"]
@@ -113,6 +125,20 @@ def update_asset(actor, asset: Asset, data: dict[str, Any]) -> Asset:
 
         if Loan.objects.filter(asset=asset, status=LoanStatus.ACTIVE).exists():
             raise DomainError("Return the active loan before moving the asset to another department.")
+        if _has_upcoming_reservations(asset):
+            raise DomainError(
+                "This asset has upcoming reservations. Cancel them before moving it to another department.",
+                field="department",
+            )
+        if asset.maintenance_tickets.filter(status__in=_open_ticket_statuses()).exists():
+            raise DomainError(
+                "Close or cancel the open maintenance tickets before moving the asset.", field="department"
+            )
+    if asset.is_loanable and data.get("is_loanable") is False and _has_upcoming_reservations(asset):
+        raise DomainError(
+            "This asset has upcoming reservations. Cancel them before making it unavailable for loans.",
+            field="is_loanable",
+        )
     before = audit.snapshot(asset, EDITABLE_FIELDS)
     for key, value in data.items():
         if key in EDITABLE_FIELDS:
@@ -145,6 +171,13 @@ def change_status(actor, asset: Asset, new_status: str, reason: str = "") -> Ass
         MaintenanceTicket.objects.filter(asset=asset, status__in=OPEN_STATUSES).exists()
     ):
         raise DomainError("Close or cancel the open maintenance tickets for this asset first.")
+    if (
+        new_status == AssetStatus.IN_SERVICE
+        and MaintenanceTicket.objects.filter(
+            asset=asset, status__in=OPEN_STATUSES, takes_asset_out_of_service=True
+        ).exists()
+    ):
+        raise DomainError("An open maintenance ticket keeps this asset out of service. Close the ticket first.")
     if new_status in (AssetStatus.RETIRED, AssetStatus.DISPOSED) and not reason.strip():
         raise DomainError("A reason is required to retire or dispose of an asset.", field="reason")
 

@@ -26,7 +26,7 @@ class AssetRefSerializer(serializers.ModelSerializer):
 class ReservationSerializer(serializers.ModelSerializer):
     asset_detail = AssetRefSerializer(source="asset", read_only=True)
     requester = UserSummarySerializer(read_only=True)
-    decided_by = UserSummarySerializer(read_only=True)
+    decided_by = UserSummarySerializer(read_only=True, allow_null=True)
     asset = serializers.PrimaryKeyRelatedField(queryset=Asset.objects.all())
     can_review = serializers.SerializerMethodField()
     can_cancel = serializers.SerializerMethodField()

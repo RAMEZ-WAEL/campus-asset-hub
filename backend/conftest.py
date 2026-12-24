@@ -3,8 +3,10 @@
 import datetime as dt
 
 import pytest
+from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APIClient
+from rest_framework.throttling import SimpleRateThrottle
 
 from apps.accounts.models import User
 from apps.assets.models import Asset, Category
@@ -83,6 +85,22 @@ def client_for(users):
 @pytest.fixture
 def now():
     return timezone.now()
+
+
+@pytest.fixture
+def rates(monkeypatch):
+    """Set throttle rates for one test; everything is restored afterwards."""
+
+    def _set(**overrides):
+        monkeypatch.setattr(
+            SimpleRateThrottle,
+            "THROTTLE_RATES",
+            {"login": "1000/min", "login_user": "1000/min", "password": "1000/min", "import": "1000/min", **overrides},
+        )
+
+    cache.clear()
+    yield _set
+    cache.clear()
 
 
 def at(hours: float, base: dt.datetime | None = None) -> str:
