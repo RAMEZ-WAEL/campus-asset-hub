@@ -2,6 +2,12 @@
 
 Newest entry first. Each entry: what was done, commands run, results, known issues, next task.
 
+## 2026-12-24: Prepared for publication
+
+- README: demo recording, how the project was built, copyright notice. Local machine paths removed from the docs.
+- `frontend/e2e/capture-screenshots.mjs` now captures at 2x (3x for the phone view), and all screenshots were retaken.
+- Checks: backend 142 passed, frontend 22 passed, `tsc`, `eslint` and `ruff` clean.
+
 ## 2026-10-22 ~19:00: Release audit
 
 Full evidence is in [VERIFICATION.md](VERIFICATION.md).

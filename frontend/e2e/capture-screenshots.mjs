@@ -22,7 +22,7 @@ const shots = [
 const browser = await chromium.launch();
 // Sign in once per user (login is rate limited) and reuse the session cookies.
 const sessions = new Map();
-async function contextFor(user, viewport = { width: 1440, height: 900 }, deviceScaleFactor = 1) {
+async function contextFor(user, viewport = { width: 1440, height: 900 }, deviceScaleFactor = 2) {
   const storageState = user ? sessions.get(user) : undefined;
   const context = await browser.newContext({ viewport, deviceScaleFactor, storageState });
   if (user && !storageState) {
@@ -49,7 +49,7 @@ for (const shot of shots) {
   await context.close();
 }
 // mobile view
-const mobile = await contextFor("it.staff", { width: 390, height: 844 }, 2);
+const mobile = await contextFor("it.staff", { width: 390, height: 844 }, 3);
 const page = await mobile.newPage();
 await page.goto(`${base}/assets`);
 await page.waitForLoadState("networkidle");

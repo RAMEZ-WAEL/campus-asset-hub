@@ -4,6 +4,10 @@ Equipment inventory, reservations, loans and maintenance for university departme
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
+**35-second demo:** a student requests a laptop, a second student is refused the overlapping slot, staff approve, and the audit trail records it.
+
+![Demo: request, overlap refusal, approval, audit trail](docs/demo.gif)
+
 ## The problem
 
 University IT desks, labs and media centers lend out laptops, cameras, projectors and lab instruments, often tracked in spreadsheets.
