@@ -2,6 +2,18 @@
 
 Newest entry first. Each entry: what was done, commands run, results, known issues, next task.
 
+## 2026-12-24: Robustness review
+
+Read all of the code again as a reviewer, wrote a failing test for every suspicion, and kept only what really failed.
+Findings and fixes: [VERIFICATION.md](VERIFICATION.md#robustness-review-2026-12-24).
+
+- **Results**: backend **186 passed** (91 % line coverage), frontend **28 passed**, E2E **34 passed** including axe on 14 screens,
+  `ruff`, `eslint`, `tsc`, production build and OpenAPI validation clean, no pending migrations.
+- API fuzzing with Schemathesis after the fixes: 14,063 generated requests as an administrator and as a borrower, no 5xx answer.
+- **Not run here**: `make smoke-prod` needs Docker; CI runs it on every push.
+- Removed `django.contrib.admin`. It had no registered models, was not reachable in production, and in development its `/admin`
+  address took over the application's own Administration page on reload.
+
 ## 2026-12-24: Prepared for publication
 
 - README: demo recording, how the project was built, copyright notice. Local machine paths removed from the docs.

@@ -60,7 +60,7 @@ Browser (untrusted) ──HTTPS──► reverse proxy / Vite proxy ──► Dj
 | Audit tampering | Model guards, read-only API, DB trigger | `apps/audit/tests/test_audit.py` |
 | Malicious CSV upload | 2 MB cap (read limit+1 bytes only), 5 000 rows, UTF-8 only, binary sniff, header allow-list, all-or-nothing, manager-only, throttled | `apps/transfers/tests/test_csv.py` |
 | CSV/formula injection on export | Cells starting with `= + - @ TAB CR` are prefixed with `'` | `test_export_is_staff_only_scoped_and_formula_safe`, `test_sanitize_cell` |
-| Information leakage | Uniform error envelope, IntegrityError → generic 409, DEBUG off outside dev, borrowers don't receive cost/serial/notes/custodian | `test_borrower_sees_limited_fields_and_active_fleet` |
+| Information leakage | Uniform error envelope, IntegrityError → generic 409, DataError → generic 400, DEBUG off outside dev, borrowers don't receive cost/serial/notes/custodian | `test_borrower_sees_limited_fields_and_active_fleet` |
 | CSRF | Session auth + CSRF header; login CSRF-protected | `test_login_requires_csrf_token`, `test_login_session_me_and_logout` |
 | Clickjacking / sniffing | `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin` | settings |
 | Secrets in Git | `.env` ignored; `.env.example` placeholders; prod refuses short/missing `DJANGO_SECRET_KEY` | `config/settings/prod.py` |

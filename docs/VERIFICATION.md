@@ -79,3 +79,32 @@ backend/.venv/bin/python -m pip install pip-audit && backend/.venv/bin/pip-audit
 (cd frontend && npm audit)
 docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:1.7.7
 ```
+
+## Robustness review (2026-12-24)
+
+Every row was reproduced by a failing test first. The tests are `backend/tests/test_robustness.py` (B), `frontend/e2e/regressions.spec.ts` (E)
+and `frontend/src/lib/hooks.test.tsx` (F).
+
+| # | Finding | Effect | Fix | Test |
+|---|---|---|---|---|
+| R1 | Approving or cancelling a reservation, and editing a ticket, locked the row before the asset; issuing a loan locks them the other way round | PostgreSQL deadlock when both happen at once | One lock order everywhere: asset first | B |
+| R2 | An import wrote the assets and its own "succeeded" status in two transactions | A worker killed in between: the retry reported *failed* although the assets were created | Both in one transaction, with the job row locked | B |
+| R3 | A reminder was marked as sent before sending | One mail error lost that reminder for good and stopped the rest of the run | The claim is released on failure, other loans continue, the next run retries | B |
+| R4 | A line break in an asset name reached a mail header | The reminder job crashed | Header text is reduced to one line | B |
+| R5 | A large import with the queue down | 500, and a job that stayed "queued" for ever | The job fails with a readable message | B |
+| R6 | Unusual input: `?department=²`, a login body that is not an object, a number as password, `ß` in a tag, a NUL byte in a CSV, a price that rounds past the column limit | 500 | 4xx with a message | B |
+| R7 | Blank lines in a CSV shifted the row numbers in error messages; spreadsheet padding rows (`,,,,`) were errors; semicolon files from European Excel were refused; a repeated column silently won | People fixed the wrong row, or could not import at all | Rows are counted as the spreadsheet shows them, padding is skipped, `;` is accepted, repeated columns are refused | B |
+| R8 | An asset could move to another department, or stop being loanable, with bookings or open tickets | Bookings nobody could fulfil, tickets nobody could see | Refused until they are cancelled or closed | B |
+| R9 | Changing only the warranty date skipped the check against the purchase date; "Extend" could shorten a loan; a found asset returned to service with a blocking ticket open | Contradictory records | Checked against stored values | B |
+| R10 | "Sam" and "sam" could both exist, or a username equal to another person's email | Adding a member could pick the wrong person | Refused for new accounts, and the lookup prefers the exact name and refuses ambiguity | B |
+| R11 | Category changes were not in the audit trail | Gap in the log | Recorded | B |
+| R12 | Tickets sorted by priority came out alphabetically | critical, high, low, medium | Sorted by severity | B |
+| R13 | An administrator who reset their own password was signed out | Confusing | Session kept | B |
+| R14 | Two filters changed together undid each other; a search on page 2 showed "not found"; opening a ticket jumped to page 1; a page past the end was a dead end | Lists that did not do what was asked | One URL update per action, page handling in shared hooks | E, F |
+| R15 | The edit form sent every field | Two people editing one asset undid each other's change | Only changed fields are sent | E |
+| R16 | A picker submitted a person or asset that a new search had hidden | Loan issued for the wrong thing | The chosen entry always stays visible | E |
+| R17 | A system administrator without memberships had an empty department list in imports and audit | Could not import | Departments come from the server | E |
+| R18 | Loans, reservations and administration scrolled sideways on a phone, with columns hidden off the side | Actions could not be found | Rows become cards on small screens | E |
+| R19 | Closed mobile menu reachable by keyboard, tabs without arrow keys, same page title everywhere | Accessibility | Fixed | E, F |
+| R20 | Exported CSV had no byte order mark | Excel showed non-English names as garbage | Added; the importer accepts both | B |
+| R21 | The accessibility test for `/admin` was checking Django's own login page | A check that proved nothing | It now requires the application's page, and covers 14 screens | E |
