@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { ApiError, downloadUrl } from "../api/client";
 import { imports } from "../api/endpoints";
 import type { ImportJob } from "../api/types";
-import { useSession } from "../auth/session";
+import { useDepartments, useSession } from "../auth/session";
 import { Badge } from "../components/ui/Badge";
 import { Button, buttonClass } from "../components/ui/Button";
 import { EmptyState, ErrorState, Spinner, errorMessage } from "../components/ui/Feedback";
@@ -57,10 +57,12 @@ function ImportResult({ job }: { job: ImportJob }) {
 }
 
 export function TransfersPage() {
-  const { departmentsWith, isStaffAnywhere, isManagerAnywhere } = useSession();
-  const managed = departmentsWith("manager");
-  const [department, setDepartment] = useState<number | "">(managed.length === 1 ? managed[0]!.department_id : "");
+  const { isStaffAnywhere, isManagerAnywhere } = useSession();
+  const managed = useDepartments("manager");
+  const [picked, setDepartment] = useState<number | "">("");
+  const department = picked || (managed.length === 1 ? managed[0]!.id : "");
   const [lastJobId, setLastJobId] = useState<number | null>(null);
+  const [noFile, setNoFile] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
   const client = useQueryClient();
@@ -71,6 +73,15 @@ export function TransfersPage() {
     enabled: isManagerAnywhere,
     refetchInterval: (q) => (q.state.data?.results.some((j) => j.status === "queued" || j.status === "processing") ? 2000 : false),
   });
+  // Assets created in the background appear without a reload.
+  const finished = history.data?.results.filter((j) => j.status === "succeeded").length ?? 0;
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    if (!history.isSuccess) return;
+    if (seen.current !== null && finished > seen.current)
+      ["assets", "dashboard"].forEach((k) => void client.invalidateQueries({ queryKey: [k] }));
+    seen.current = finished;
+  }, [finished, history.isSuccess, client]);
   const lastJob = history.data?.results.find((j) => j.id === lastJobId);
 
   const upload = useMutation({
@@ -90,7 +101,9 @@ export function TransfersPage() {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    upload.mutate();
+    const missing = !fileRef.current?.files?.length;
+    setNoFile(missing);
+    if (!missing) upload.mutate();
   };
 
   const columns: Column<ImportJob>[] = [
@@ -118,7 +131,7 @@ export function TransfersPage() {
           <Card title="Import assets from CSV">
             <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
               <p className="text-sm text-muted">
-                Imports are all-or-nothing: if any row has a problem, nothing is created and you get a list of errors by row. Up to 5,000 rows / 2 MB, UTF-8.{" "}
+                Imports are all-or-nothing: if any row has a problem, nothing is created and you get a list of errors by row. Up to 5,000 rows / 2 MB, UTF-8, with commas or semicolons.{" "}
                 <a href={downloadUrl("/imports/template/")} className="font-medium text-brand-700 underline" download>
                   Download the template
                 </a>
@@ -128,15 +141,15 @@ export function TransfersPage() {
               <Field label="Department" required>
                 <Select value={department} onChange={(e) => setDepartment(e.target.value ? Number(e.target.value) : "")}>
                   <option value="">Choose…</option>
-                  {managed.map((m) => (
-                    <option key={m.department_id} value={m.department_id}>
-                      {m.department_name}
+                  {managed.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
                     </option>
                   ))}
                 </Select>
               </Field>
-              <Field label="CSV file" required>
-                <input ref={fileRef} type="file" accept=".csv,text/csv" className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-brand-700" />
+              <Field label="CSV file" required error={noFile ? "Choose a CSV file first." : undefined}>
+                <input ref={fileRef} type="file" accept=".csv,text/csv" onChange={() => setNoFile(false)} className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-brand-700" />
               </Field>
               <div>
                 <Button type="submit" loading={upload.isPending} disabled={!department}>

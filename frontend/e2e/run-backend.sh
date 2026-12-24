@@ -7,7 +7,7 @@ if [ -f "$ROOT/.env" ]; then set -a; . "$ROOT/.env"; set +a; fi
 BASE_DB="${POSTGRES_DB:-campus_asset_hub}"
 export POSTGRES_DB="${BASE_DB}_e2e"
 export DJANGO_SETTINGS_MODULE=config.settings.dev
-export LOGIN_THROTTLE_RATE=1000/min
+export LOGIN_THROTTLE_RATE=1000/min LOGIN_USER_THROTTLE_RATE=1000/min
 PY="${PYTHON:-$ROOT/backend/.venv/bin/python}"
 cd "$ROOT/backend"
 "$PY" manage.py reset_e2e_db --database-name "$POSTGRES_DB"

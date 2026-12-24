@@ -18,7 +18,7 @@ test("create asset shows field errors, then succeeds", async ({ page }) => {
   await login(page, "it.staff");
   await page.goto("/assets/new");
   await page.getByRole("button", { name: "Add asset" }).click();
-  await expect(page.getByText("This field may not be blank.").first()).toBeVisible();
+  await expect(page.getByText("This field is required.").first()).toBeVisible();
 
   const tag = unique("IT-E2E");
   await page.getByLabel("Inventory tag").fill(tag);

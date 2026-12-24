@@ -51,8 +51,8 @@ for (const shot of shots) {
 // mobile view
 const mobile = await contextFor("it.staff", { width: 390, height: 844 }, 3);
 const page = await mobile.newPage();
-await page.goto(`${base}/assets`);
+await page.goto(`${base}/loans`);
 await page.waitForLoadState("networkidle");
-await page.screenshot({ path: `${out}/mobile-inventory.png` });
-console.log("captured mobile-inventory.png");
+await page.screenshot({ path: `${out}/mobile-loans.png` });
+console.log("captured mobile-loans.png");
 await browser.close();

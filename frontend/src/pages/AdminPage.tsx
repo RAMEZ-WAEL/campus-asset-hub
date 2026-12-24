@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 
 import { categories, departments, memberships, users } from "../api/endpoints";
-import type { AdminUser, Membership, Role } from "../api/types";
+import type { AdminUser, Department, Membership, Role } from "../api/types";
 import { ApiError } from "../api/client";
-import { useSession } from "../auth/session";
+import { useDepartments, useSession } from "../auth/session";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { ConfirmDialog, Dialog } from "../components/ui/Dialog";
@@ -12,38 +12,40 @@ import { EmptyState, ErrorState, Spinner, errorMessage, fieldError } from "../co
 import { Checkbox, Field, FormError, Input, Select } from "../components/ui/Form";
 import { Card, PageHeader } from "../components/ui/Layout";
 import { DataTable, Pagination, type Column } from "../components/ui/Table";
+import { Tabs } from "../components/ui/Tabs";
 import { useToast } from "../components/ui/Toast";
 import { formatDateTime } from "../lib/format";
-import { useDebounced } from "../lib/hooks";
+import { useDebounced, usePageFallback, useUrlFilters } from "../lib/hooks";
 
 const ROLE_LABEL: Record<Role, string> = { borrower: "Borrower", staff: "Staff", manager: "Manager" };
 
+type Section = "members" | "users" | "departments";
+
 export function AdminPage() {
   const { isAdmin, isManagerAnywhere } = useSession();
-  const [tab, setTab] = useState<"members" | "users" | "departments">("members");
-  if (!isManagerAnywhere) return <ErrorState error={new ApiError(403, "This area is for department staff and managers.")} />;
-  const tabs = [["members", "Department members"], ...(isAdmin ? [["users", "User accounts"], ["departments", "Departments & categories"]] : [])] as Array<[typeof tab, string]>;
+  const { values, set } = useUrlFilters(["tab"] as const);
+  if (!isManagerAnywhere) return <ErrorState error={new ApiError(403, "This area is for department managers.")} />;
+  const tabs: Array<readonly [Section, string]> = [
+    ["members", "Department members"],
+    ...(isAdmin ? ([["users", "User accounts"], ["departments", "Departments & categories"]] as const) : []),
+  ];
+  const tab = tabs.find(([key]) => key === values.tab)?.[0] ?? "members";
   return (
     <>
       <PageHeader title="Administration" description={isAdmin ? "Accounts, departments and memberships." : "Manage who belongs to your departments."} />
-      <div role="tablist" aria-label="Administration sections" className="mb-4 inline-flex flex-wrap rounded-lg border border-line bg-surface p-1">
-        {tabs.map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`rounded-md px-3 py-1.5 text-sm font-medium ${tab === key ? "bg-brand-700 text-white" : "text-muted hover:text-ink"}`}>
-            {label}
-          </button>
-        ))}
-      </div>
-      {tab === "members" && <MembersPanel />}
-      {tab === "users" && isAdmin && <UsersPanel />}
-      {tab === "departments" && isAdmin && <DepartmentsPanel />}
+      <Tabs label="Administration sections" tabs={tabs} value={tab} onChange={(key) => set("tab", key === "members" ? "" : key)}>
+        {tab === "members" && <MembersPanel />}
+        {tab === "users" && isAdmin && <UsersPanel />}
+        {tab === "departments" && isAdmin && <DepartmentsPanel />}
+      </Tabs>
     </>
   );
 }
 
 function MembersPanel() {
-  const { isAdmin, departmentsWith, user } = useSession();
+  const { isAdmin, user } = useSession();
   const depts = useQuery({ queryKey: ["departments"], queryFn: () => departments.list() });
-  const manageable = isAdmin ? depts.data?.results ?? [] : (depts.data?.results ?? []).filter((d) => departmentsWith("manager").some((m) => m.department_id === d.id));
+  const manageable = useDepartments("manager");
   const [dept, setDept] = useState<number | "">("");
   const active = dept || manageable[0]?.id || "";
   const [page, setPage] = useState(1);
@@ -52,6 +54,7 @@ function MembersPanel() {
     queryFn: () => memberships.list({ department: active, page, page_size: 25, ordering: "user__username" }),
     enabled: Boolean(active),
   });
+  const steppingBack = usePageFallback(list.error, page, setPage);
   const client = useQueryClient();
   const toast = useToast();
   const [username, setUsername] = useState("");
@@ -118,7 +121,7 @@ function MembersPanel() {
             </Select>
           </Field>
         </div>
-        {list.isLoading ? <Spinner /> : list.isError ? <ErrorState error={list.error} /> : list.data!.results.length ? (
+        {list.isLoading || steppingBack ? <Spinner /> : list.isError ? <ErrorState error={list.error} /> : list.data!.results.length ? (
           <>
             <DataTable caption="Members" columns={columns} rows={list.data!.results} />
             <Pagination page={page} pageSize={25} count={list.data!.count} onPage={setPage} />
@@ -139,7 +142,7 @@ function MembersPanel() {
           <div><Button type="submit" loading={add.isPending} disabled={!username}>Add member</Button></div>
         </form>
       </Card>
-      <ConfirmDialog open={Boolean(removing)} onClose={() => setRemoving(null)} title="Remove member" tone="danger" confirmLabel="Remove" pending={remove.isPending} error={remove.error ? errorMessage(remove.error) : null} onConfirm={() => removing && remove.mutate(removing.id)} message={removing ? `${removing.user.display_name} will lose access to this department. Their history is kept.` : ""} />
+      <ConfirmDialog open={Boolean(removing)} onClose={() => { setRemoving(null); remove.reset(); }} title="Remove member" tone="danger" confirmLabel="Remove" pending={remove.isPending} error={remove.error ? errorMessage(remove.error) : null} onConfirm={() => removing && remove.mutate(removing.id)} message={removing ? `${removing.user.display_name} will lose access to this department. Their history is kept.` : ""} />
     </div>
   );
 }
@@ -195,6 +198,7 @@ function UserDialog({ user, onClose }: { user: AdminUser | null; onClose: () => 
     },
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["users"] });
+      client.invalidateQueries({ queryKey: ["me"] }); // it may be their own account
       toast(user ? "Account updated." : "Account created.");
       onClose();
     },
@@ -224,13 +228,21 @@ function DepartmentsPanel() {
   const toast = useToast();
   const [form, setForm] = useState({ code: "", name: "", description: "" });
   const [category, setCategory] = useState("");
+  const [deactivating, setDeactivating] = useState<Department | null>(null);
   const create = useMutation({
     mutationFn: () => departments.create(form),
     onSuccess: () => { client.invalidateQueries({ queryKey: ["departments"] }); setForm({ code: "", name: "", description: "" }); toast("Department created."); },
   });
   const toggle = useMutation({
     mutationFn: ({ id, is_active }: { id: number; is_active: boolean }) => departments.update(id, { is_active }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["departments"] }),
+    onSuccess: (d) => {
+      client.invalidateQueries({ queryKey: ["departments"] });
+      setDeactivating(null);
+      toast(d.is_active ? `${d.name} is active again.` : `${d.name} deactivated.`);
+    },
+    onError: (e, { is_active }) => {
+      if (is_active) toast(errorMessage(e) ?? "Could not activate the department.", "error");
+    },
   });
   const addCategory = useMutation({
     mutationFn: () => categories.create({ name: category, description: "" }),
@@ -245,7 +257,7 @@ function DepartmentsPanel() {
               <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
                 <span><span className="font-medium">{d.name}</span> <span className="font-mono text-xs text-muted">{d.code}</span><span className="block text-xs text-muted">{d.member_count} members · {d.asset_count} assets</span></span>
                 <span className="flex items-center gap-3">{d.is_active ? <Badge tone="green">Active</Badge> : <Badge tone="slate">Inactive</Badge>}
-                  <Button size="sm" variant="ghost" onClick={() => toggle.mutate({ id: d.id, is_active: !d.is_active })}>{d.is_active ? "Deactivate" : "Activate"}</Button></span>
+                  <Button size="sm" variant="ghost" onClick={() => (d.is_active ? setDeactivating(d) : toggle.mutate({ id: d.id, is_active: true }))}>{d.is_active ? "Deactivate" : "Activate"}</Button></span>
               </li>
             ))}
           </ul>
@@ -268,6 +280,17 @@ function DepartmentsPanel() {
           </form>
         </Card>
       </div>
+      <ConfirmDialog
+        open={Boolean(deactivating)}
+        onClose={() => { setDeactivating(null); toggle.reset(); }}
+        title={`Deactivate ${deactivating?.name ?? ""}`}
+        tone="danger"
+        confirmLabel="Deactivate"
+        pending={toggle.isPending}
+        error={toggle.error ? errorMessage(toggle.error) : null}
+        onConfirm={() => deactivating && toggle.mutate({ id: deactivating.id, is_active: false })}
+        message={deactivating ? `Its ${deactivating.member_count} members lose access to its ${deactivating.asset_count} assets until it is activated again. Nothing is deleted.` : ""}
+      />
     </div>
   );
 }

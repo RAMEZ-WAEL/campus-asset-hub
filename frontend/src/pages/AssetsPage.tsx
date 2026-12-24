@@ -1,5 +1,4 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import { downloadUrl } from "../api/client";
@@ -13,7 +12,7 @@ import { Field, Input, Select } from "../components/ui/Form";
 import { Card, PageHeader } from "../components/ui/Layout";
 import { DataTable, Pagination, type Column } from "../components/ui/Table";
 import { ASSET_STATUS_LABEL, formatDate } from "../lib/format";
-import { useDebounced, useUrlFilters } from "../lib/hooks";
+import { usePageFallback, useSearchBox, useUrlFilters } from "../lib/hooks";
 
 const PAGE_SIZE = 20;
 const FILTERS = ["search", "department", "category", "status", "available", "ordering"] as const;
@@ -21,12 +20,7 @@ const FILTERS = ["search", "department", "category", "status", "available", "ord
 export function AssetsPage() {
   const { isStaffAnywhere } = useSession();
   const { values, page, set, setPage } = useUrlFilters(FILTERS);
-  const [search, setSearch] = useState(values.search);
-  const debounced = useDebounced(search);
-  useEffect(() => {
-    if (debounced !== values.search) set("search", debounced);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debounced]);
+  const [search, setSearch] = useSearchBox(values.search, (text) => set("search", text));
 
   const params = {
     search: values.search,
@@ -39,6 +33,7 @@ export function AssetsPage() {
     page_size: PAGE_SIZE,
   };
   const list = useQuery({ queryKey: ["assets", params], queryFn: () => assets.list(params), placeholderData: keepPreviousData });
+  const steppingBack = usePageFallback(list.error, page, setPage);
   const depts = useQuery({ queryKey: ["departments"], queryFn: () => departments.list() });
   const cats = useQuery({ queryKey: ["categories"], queryFn: categories.list });
 
@@ -123,7 +118,7 @@ export function AssetsPage() {
           </Field>
         </form>
         <div className="flex items-center justify-between gap-3 px-4 py-2 text-sm text-muted">
-          <span aria-live="polite">{list.data ? `${list.data.count} assets` : ""}</span>
+          <span aria-live="polite">{list.data ? `${list.data.count} ${list.data.count === 1 ? "asset" : "assets"}` : ""}</span>
           <label className="flex items-center gap-2">
             Sort
             <select className="rounded border border-line-strong bg-surface px-2 py-1 text-sm text-ink" value={values.ordering || "inventory_tag"} onChange={(e) => set("ordering", e.target.value)}>
@@ -134,7 +129,7 @@ export function AssetsPage() {
             </select>
           </label>
         </div>
-        {list.isLoading ? (
+        {list.isLoading || steppingBack ? (
           <Spinner label="Loading inventory" />
         ) : list.isError ? (
           <ErrorState error={list.error} onRetry={() => list.refetch()} />

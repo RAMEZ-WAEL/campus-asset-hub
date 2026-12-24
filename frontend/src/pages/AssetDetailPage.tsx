@@ -20,6 +20,7 @@ import { ConfirmDialog } from "../components/ui/Dialog";
 import { EmptyState, ErrorState, Spinner, errorMessage } from "../components/ui/Feedback";
 import { Field, Select, Textarea } from "../components/ui/Form";
 import { Card, DescriptionList, PageHeader } from "../components/ui/Layout";
+import { Tabs } from "../components/ui/Tabs";
 import { useToast } from "../components/ui/Toast";
 import { ASSET_STATUS_LABEL, LIFECYCLE_TRANSITIONS, formatDate, formatDateTime, formatMoney } from "../lib/format";
 
@@ -138,31 +139,15 @@ export function AssetDetailPage() {
       </div>
 
       <Card className="mt-6" padded={false}>
-        <div role="tablist" aria-label="Asset records" className="flex gap-1 overflow-x-auto border-b border-line px-3">
-          {tabs.map(([key, label]) => (
-            <button
-              key={key}
-              role="tab"
-              type="button"
-              aria-selected={tab === key}
-              aria-controls={`panel-${key}`}
-              id={`tab-${key}`}
-              onClick={() => setTab(key)}
-              className={`border-b-2 px-3 py-3 text-sm font-medium ${tab === key ? "border-brand-700 text-brand-700" : "border-transparent text-muted hover:text-ink"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        <Tabs label="Asset records" tabs={tabs} value={tab} onChange={setTab} variant="underline">
           {tab === "loans" && <AssetLoans assetId={id} />}
           {tab === "reservations" && <AssetReservations assetId={id} />}
           {tab === "maintenance" && <AssetTickets assetId={id} />}
           {tab === "history" && <AssetHistory assetId={id} />}
-        </div>
+        </Tabs>
       </Card>
 
-      <ReserveDialog asset={asset} open={dialog === "reserve"} onClose={() => setDialog(null)} />
+      {dialog === "reserve" && <ReserveDialog asset={asset} open onClose={() => setDialog(null)} />}
       {dialog === "loan" && <IssueLoanDialog asset={asset} open onClose={() => setDialog(null)} />}
       {dialog === "ticket" && <NewTicketDialog asset={asset} open onClose={() => setDialog(null)} />}
       {dialog === "lifecycle" && <LifecycleDialog assetId={asset.id} status={asset.status} onClose={() => setDialog(null)} />}

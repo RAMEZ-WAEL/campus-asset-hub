@@ -81,6 +81,11 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
+/** An empty input reaches the server as null or ""; people only need to know that it is required. */
+function plainWords(message: string): string {
+  return /^This field may not be (null|blank)\.$/.test(message) ? "This field is required." : message;
+}
+
 async function parseError(response: Response): Promise<ApiError> {
   let payload: { detail?: unknown; code?: unknown; errors?: unknown } = {};
   try {
@@ -100,7 +105,8 @@ async function parseError(response: Response): Promise<ApiError> {
   const code = typeof payload.code === "string" ? payload.code : "error";
   const errors =
     payload.errors && typeof payload.errors === "object" ? (payload.errors as FieldErrors) : ({} as FieldErrors);
-  return new ApiError(response.status, detail, code, errors);
+  const worded = Object.fromEntries(Object.entries(errors).map(([field, messages]) => [field, messages.map(plainWords)]));
+  return new ApiError(response.status, plainWords(detail), code, worded);
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {

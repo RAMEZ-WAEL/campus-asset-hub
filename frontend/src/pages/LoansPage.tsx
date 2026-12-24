@@ -13,32 +13,33 @@ import { Field, Input, Select } from "../components/ui/Form";
 import { Card, PageHeader } from "../components/ui/Layout";
 import { DataTable, Pagination, type Column } from "../components/ui/Table";
 import { formatDateTime, relativeTo } from "../lib/format";
-import { useDebounced, useUrlFilters } from "../lib/hooks";
+import { usePageFallback, useSearchBox, useUrlFilters } from "../lib/hooks";
 
 const PAGE_SIZE = 20;
 
 export function LoansPage() {
   const { isStaffAnywhere, can } = useSession();
-  const { values, page, set, setPage } = useUrlFilters(["state", "overdue", "mine", "search"] as const);
+  const { values, page, set, update, setPage } = useUrlFilters(["state", "overdue", "mine", "search"] as const);
   const [params, setParams] = useSearchParams();
   const [issueOpen, setIssueOpen] = useState(params.get("new") === "1");
   const [returning, setReturning] = useState<Loan | null>(null);
   const [extending, setExtending] = useState<Loan | null>(null);
   const [losing, setLosing] = useState<Loan | null>(null);
-  const [search, setSearch] = useState(values.search);
-  const debounced = useDebounced(search);
+  const [search, setSearch] = useSearchBox(values.search, (text) => set("search", text));
 
   const state = values.overdue === "true" ? "overdue" : values.state || "active";
   const query = {
     status: state === "overdue" ? "active" : state === "all" ? undefined : state,
     overdue: state === "overdue" ? true : undefined,
     mine: values.mine === "true" || !isStaffAnywhere ? true : undefined,
-    search: debounced,
+    search: values.search,
     ordering: state === "active" || state === "overdue" ? "due_at" : "-issued_at",
     page,
     page_size: PAGE_SIZE,
   };
   const list = useQuery({ queryKey: ["loans", query], queryFn: () => loans.list(query), placeholderData: keepPreviousData });
+
+  const steppingBack = usePageFallback(list.error, page, setPage);
 
   const columns: Column<Loan>[] = [
     {
@@ -70,7 +71,7 @@ export function LoansPage() {
       className: "text-right",
       cell: (l) =>
         l.status === "active" && l.can_manage ? (
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap gap-2 sm:justify-end">
             <Button size="sm" onClick={() => setReturning(l)}>
               Check in
             </Button>
@@ -107,10 +108,7 @@ export function LoansPage() {
           <Field label="Show" className="w-44">
             <Select
               value={state}
-              onChange={(e) => {
-                set("overdue", "");
-                set("state", e.target.value === "active" ? "" : e.target.value);
-              }}
+              onChange={(e) => update({ overdue: "", state: e.target.value === "active" ? "" : e.target.value })}
             >
               <option value="active">Active</option>
               <option value="overdue">Overdue</option>
@@ -133,7 +131,7 @@ export function LoansPage() {
             </>
           )}
         </form>
-        {list.isLoading ? (
+        {list.isLoading || steppingBack ? (
           <Spinner label="Loading loans" />
         ) : list.isError ? (
           <ErrorState error={list.error} onRetry={() => list.refetch()} />

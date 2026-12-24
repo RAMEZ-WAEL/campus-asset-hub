@@ -68,7 +68,7 @@ export const assets = {
   list: (params?: Params) => api.get<Page<Asset>>("/assets/", params),
   get: (id: number) => api.get<Asset>(`/assets/${id}/`),
   create: (body: AssetInput) => api.post<Asset>("/assets/", body),
-  update: (id: number, body: AssetInput) => api.patch<Asset>(`/assets/${id}/`, body),
+  update: (id: number, body: Partial<AssetInput>) => api.patch<Asset>(`/assets/${id}/`, body),
   lifecycle: (id: number, status: AssetStatus, reason: string) =>
     api.post<Asset>(`/assets/${id}/lifecycle/`, { status, reason }),
   history: (id: number, params?: Params) => api.get<Page<AuditEvent>>(`/assets/${id}/history/`, params),
@@ -77,7 +77,7 @@ export const assets = {
 
 export const reservations = {
   list: (params?: Params) => api.get<Page<Reservation>>("/reservations/", params),
-  create: (body: { asset: number; starts_at: string; ends_at: string; purpose: string }) =>
+  create: (body: { asset: number | null; starts_at: string | null; ends_at: string | null; purpose: string }) =>
     api.post<Reservation>("/reservations/", body),
   approve: (id: number) => api.post<Reservation>(`/reservations/${id}/approve/`),
   reject: (id: number, reason: string) => api.post<Reservation>(`/reservations/${id}/reject/`, { reason }),
@@ -87,16 +87,16 @@ export const reservations = {
 export const loans = {
   list: (params?: Params) => api.get<Page<Loan>>("/loans/", params),
   issue: (body: {
-    asset: number;
-    borrower: number;
-    due_at: string;
+    asset: number | null;
+    borrower: number | null;
+    due_at: string | null;
     checkout_condition: Condition;
     checkout_notes: string;
     reservation?: number | null;
   }) => api.post<Loan>("/loans/", body),
   returnLoan: (id: number, return_condition: Condition, return_notes: string) =>
     api.post<Loan>(`/loans/${id}/return/`, { return_condition, return_notes }),
-  extend: (id: number, due_at: string, reason: string) => api.post<Loan>(`/loans/${id}/extend/`, { due_at, reason }),
+  extend: (id: number, due_at: string | null, reason: string) => api.post<Loan>(`/loans/${id}/extend/`, { due_at, reason }),
   markLost: (id: number, notes: string) => api.post<Loan>(`/loans/${id}/mark-lost/`, { notes }),
 };
 
@@ -104,7 +104,7 @@ export const maintenance = {
   list: (params?: Params) => api.get<Page<Ticket>>("/maintenance/", params),
   get: (id: number) => api.get<Ticket>(`/maintenance/${id}/`),
   create: (body: {
-    asset: number;
+    asset: number | null;
     title: string;
     description: string;
     priority: Priority;

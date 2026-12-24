@@ -3,13 +3,13 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { audit } from "../api/endpoints";
 import type { AuditEvent } from "../api/types";
 import { ApiError } from "../api/client";
-import { useSession } from "../auth/session";
+import { useDepartments, useSession } from "../auth/session";
 import { EmptyState, ErrorState, Spinner } from "../components/ui/Feedback";
 import { Field, Input, Select } from "../components/ui/Form";
 import { Card, PageHeader } from "../components/ui/Layout";
 import { DataTable, Pagination, type Column } from "../components/ui/Table";
 import { formatDateTime, humanizeAction } from "../lib/format";
-import { useUrlFilters } from "../lib/hooks";
+import { usePageFallback, useUrlFilters } from "../lib/hooks";
 
 const PAGE_SIZE = 30;
 
@@ -35,6 +35,7 @@ function Changes({ event }: { event: AuditEvent }) {
 
 export function AuditPage() {
   const { isManagerAnywhere, user } = useSession();
+  const departments = useDepartments("manager");
   const { values, page, set, setPage } = useUrlFilters(["action_prefix", "entity_type", "since", "department_id"] as const);
   const params = {
     action_prefix: values.action_prefix,
@@ -46,7 +47,9 @@ export function AuditPage() {
   };
   const list = useQuery({ queryKey: ["audit", params], queryFn: () => audit.list(params), placeholderData: keepPreviousData, enabled: isManagerAnywhere });
 
-  if (!isManagerAnywhere) return <ErrorState error={new ApiError(403, "This area is for department staff and managers.")} />;
+  const steppingBack = usePageFallback(list.error, page, setPage);
+
+  if (!isManagerAnywhere) return <ErrorState error={new ApiError(403, "This area is for department managers.")} />;
 
   const columns: Column<AuditEvent>[] = [
     { key: "time", header: "When", cell: (e) => <time dateTime={e.created_at} className="tabular">{formatDateTime(e.created_at)}</time> },
@@ -72,25 +75,24 @@ export function AuditPage() {
               <option value="membership.">Memberships</option>
               {user?.is_system_admin && <option value="auth.">Sign-ins</option>}
               {user?.is_system_admin && <option value="user.">Users</option>}
+              {user?.is_system_admin && <option value="category.">Categories</option>}
             </Select>
           </Field>
           <Field label="Department">
             <Select value={values.department_id} onChange={(e) => set("department_id", e.target.value)}>
               <option value="">All visible</option>
-              {(user?.memberships ?? [])
-                .filter((m) => user?.is_system_admin || m.role === "manager")
-                .map((m) => (
-                  <option key={m.department_id} value={m.department_id}>
-                    {m.department_name}
-                  </option>
-                ))}
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
             </Select>
           </Field>
           <Field label="Since">
             <Input type="date" value={values.since} onChange={(e) => set("since", e.target.value)} />
           </Field>
         </div>
-        {list.isLoading ? (
+        {list.isLoading || steppingBack ? (
           <Spinner label="Loading audit trail" />
         ) : list.isError ? (
           <ErrorState error={list.error} onRetry={() => list.refetch()} />

@@ -58,7 +58,7 @@ Die Belege zu allen Prüfungen stehen in [docs/VERIFICATION.md](docs/VERIFICATIO
 | ![Reservations queue](docs/screenshots/reservations.png) | ![Loans](docs/screenshots/loans.png) |
 | ![Audit trail](docs/screenshots/audit.png) | ![Import & export](docs/screenshots/import-export.png) |
 
-<img src="docs/screenshots/mobile-inventory.png" alt="Inventory on a phone" width="260">
+<img src="docs/screenshots/mobile-loans.png" alt="Loans on a phone: each row becomes a card" width="260">
 
 ## Architecture
 

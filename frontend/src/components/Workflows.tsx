@@ -51,7 +51,7 @@ export function ReserveDialog({ asset, open, onClose }: { asset?: Asset | null; 
   const [purpose, setPurpose] = useState("");
   const mutation = useMutation({
     mutationFn: () =>
-      reservations.create({ asset: assetId!, starts_at: localInputToIso(start), ends_at: localInputToIso(end), purpose }),
+      reservations.create({ asset: assetId, starts_at: localInputToIso(start), ends_at: localInputToIso(end), purpose }),
     onSuccess: () => {
       invalidate();
       toast("Reservation requested. Staff will review it.");
@@ -102,8 +102,8 @@ export function IssueLoanDialog({ asset, open, onClose, reservation }: { asset?:
   const mutation = useMutation({
     mutationFn: () =>
       loans.issue({
-        asset: assetId!,
-        borrower: borrower!,
+        asset: assetId,
+        borrower,
         due_at: localInputToIso(due),
         checkout_condition: condition,
         checkout_notes: notes,
@@ -195,7 +195,12 @@ export function ReturnLoanDialog({ loan, onClose }: { loan: Loan | null; onClose
 export function ExtendLoanDialog({ loan, onClose }: { loan: Loan | null; onClose: () => void }) {
   const toast = useToast();
   const invalidate = useInvalidate();
-  const [due, setDue] = useState(() => toLocalInput(hoursFromNow(72)));
+  // Three days after the current due date, or from now when that has already passed.
+  const [due, setDue] = useState(() => {
+    const later = loan ? new Date(new Date(loan.due_at).getTime() + 72 * 3_600_000) : new Date(0);
+    const fromNow = hoursFromNow(72);
+    return toLocalInput(later > fromNow ? later : fromNow);
+  });
   const [reason, setReason] = useState("");
   const mutation = useMutation({
     mutationFn: () => loans.extend(loan!.id, localInputToIso(due), reason),
@@ -209,6 +214,11 @@ export function ExtendLoanDialog({ loan, onClose }: { loan: Loan | null; onClose
     <Dialog open={Boolean(loan)} onClose={onClose} title="Extend loan" footer={<FormFooter onClose={onClose} pending={mutation.isPending} label="Extend" formId="extend-form" />}>
       <form id="extend-form" onSubmit={(e) => { e.preventDefault(); mutation.mutate(); }} className="flex flex-col gap-4" noValidate>
         <FormError message={bannerError(mutation.error, ["due_at"])} />
+        {loan && (
+          <p className="text-sm text-muted">
+            {loan.asset_detail.inventory_tag}, borrowed by {loan.borrower_detail.display_name}. Currently due {formatDateTime(loan.due_at)}.
+          </p>
+        )}
         <Field label="New due date" required error={fieldError(mutation.error, "due_at")}>
           <Input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} />
         </Field>
@@ -286,18 +296,18 @@ export function RejectReservationDialog({ reservation, onClose }: { reservation:
 export function NewTicketDialog({ asset, open, onClose }: { asset?: Asset | null; open: boolean; onClose: () => void }) {
   const toast = useToast();
   const invalidate = useInvalidate();
-  const { can } = useSession();
+  const { can, isStaffAnywhere } = useSession();
   const [assetId, setAssetId] = useState<number | null>(asset?.id ?? null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<Priority>("medium");
   const [offline, setOffline] = useState(true);
   const [assignee, setAssignee] = useState<number | null>(null);
-  const isStaff = asset ? can(asset.department, "staff") : true;
+  const isStaff = asset ? can(asset.department, "staff") : isStaffAnywhere;
   const mutation = useMutation({
     mutationFn: () =>
       maintenance.create({
-        asset: assetId!,
+        asset: assetId,
         title,
         description,
         priority,

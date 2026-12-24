@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 
 import { useSession } from "../auth/session";
@@ -33,6 +33,17 @@ export function AppLayout() {
   const { user, isAdmin, isStaffAnywhere, isManagerAnywhere, logout, expired } = useSession();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      menuButton.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   const items: NavItem[] = [
     { to: "/", label: "Dashboard", icon: "dashboard", show: true },
@@ -78,8 +89,8 @@ export function AppLayout() {
         Skip to content
       </a>
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-brand-900 py-5 transition-transform lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full"
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-brand-900 py-5 transition-[transform,visibility] lg:visible lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0 ${
+          open ? "translate-x-0" : "invisible -translate-x-full"
         }`}
       >
         <div className="mb-6 flex items-center gap-2.5 px-6">
@@ -117,6 +128,7 @@ export function AppLayout() {
       <div className="min-w-0">
         <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-surface/90 px-4 py-3 backdrop-blur lg:hidden">
           <button
+            ref={menuButton}
             type="button"
             className="rounded-md p-1.5 text-ink hover:bg-canvas"
             aria-label={open ? "Close navigation" : "Open navigation"}

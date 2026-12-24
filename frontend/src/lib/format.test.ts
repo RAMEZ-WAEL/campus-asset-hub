@@ -17,7 +17,7 @@ describe("format helpers", () => {
   it("round-trips datetime-local values through ISO", () => {
     const local = toLocalInput(new Date(2026, 4, 3, 9, 30));
     expect(local).toBe("2026-05-03T09:30");
-    expect(new Date(localInputToIso(local)).getHours()).toBe(9);
+    expect(new Date(localInputToIso(local)!).getHours()).toBe(9);
   });
 
   it("humanizes audit actions", () => {

@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { assets, categories, departments } from "../api/endpoints";
-import type { AssetInput } from "../api/types";
-import { useSession } from "../auth/session";
+import type { Asset, AssetInput } from "../api/types";
+import { useDepartments } from "../auth/session";
 import { UserPicker } from "../components/Pickers";
 import { Button, ButtonLink } from "../components/ui/Button";
 import { ErrorState, Spinner, errorMessage, fieldError } from "../components/ui/Feedback";
@@ -37,47 +37,50 @@ const EMPTY: Required<Omit<AssetInput, "custodian" | "category" | "department">>
 
 const FIELDS = Object.keys(EMPTY);
 
+function toForm(asset: Asset): typeof EMPTY {
+  const stored = asset as unknown as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(EMPTY).map(([key, blank]) => [key, stored[key] ?? blank])) as typeof EMPTY;
+}
+
 export function AssetFormPage() {
   const { id } = useParams();
   const editing = Boolean(id);
   const navigate = useNavigate();
   const toast = useToast();
   const client = useQueryClient();
-  const { departmentsWith, isAdmin } = useSession();
+  const allowed = useDepartments("staff");
   const [form, setForm] = useState(EMPTY);
 
   const existing = useQuery({ queryKey: ["asset", Number(id)], queryFn: () => assets.get(Number(id)), enabled: editing });
   const cats = useQuery({ queryKey: ["categories"], queryFn: categories.list });
   const depts = useQuery({ queryKey: ["departments"], queryFn: () => departments.list() });
-  const allowed = useMemo(
-    () => depts.data?.results.filter((d) => isAdmin || departmentsWith("staff").some((m) => m.department_id === d.id)) ?? [],
-    [depts.data, isAdmin, departmentsWith],
-  );
 
-  useEffect(() => {
-    if (existing.data) {
-      const a = existing.data;
-      setForm({
-        ...EMPTY,
-        ...Object.fromEntries(FIELDS.map((k) => [k, (a as unknown as Record<string, unknown>)[k] ?? (EMPTY as Record<string, unknown>)[k]])),
-      } as typeof EMPTY);
-    }
-  }, [existing.data]);
-  useEffect(() => {
-    if (!editing && form.department === "" && allowed.length === 1) setForm((f) => ({ ...f, department: allowed[0]!.id }));
-  }, [allowed, editing, form.department]);
+  // Fill the form once. A background refresh must not overwrite what is being typed.
+  const [original, setOriginal] = useState<typeof EMPTY | null>(null);
+  if (existing.data && !original) {
+    const loaded = toForm(existing.data);
+    setOriginal(loaded);
+    setForm(loaded);
+  }
+  if (!editing && form.department === "" && allowed.length === 1) setForm({ ...form, department: allowed[0]!.id });
 
   const mutation = useMutation({
     mutationFn: () => {
       const body: AssetInput = {
         ...form,
-        category: Number(form.category),
-        department: Number(form.department),
+        category: form.category || null,
+        department: form.department || null,
         purchase_date: form.purchase_date || null,
         purchase_cost: form.purchase_cost === "" ? null : form.purchase_cost,
         warranty_expires: form.warranty_expires || null,
       };
-      return editing ? assets.update(Number(id), body) : assets.create(body);
+      if (!editing) return assets.create(body);
+      // Send only what this person changed, so two people editing different
+      // fields of the same asset do not undo each other's work.
+      const changed = Object.fromEntries(
+        Object.entries(body).filter(([key]) => form[key as keyof typeof form] !== original?.[key as keyof typeof form]),
+      );
+      return assets.update(Number(id), changed);
     },
     onSuccess: (asset) => {
       client.invalidateQueries({ queryKey: ["assets"] });
@@ -155,7 +158,7 @@ export function AssetFormPage() {
               <Input value={form.room ?? ""} onChange={(e) => set("room", e.target.value)} />
             </Field>
             <div className="sm:col-span-2">
-              <UserPicker label="Custodian" value={form.custodian} onChange={(v) => set("custodian", v)} department={form.department || undefined} error={err("custodian")} />
+              <UserPicker label="Custodian" value={form.custodian} onChange={(v) => set("custodian", v)} current={existing.data?.custodian_detail} department={form.department || undefined} error={err("custodian")} />
             </div>
             <div className="flex items-end pb-2">
               <Checkbox label="Borrowers may reserve and borrow it" checked={Boolean(form.is_loanable)} onChange={(e) => set("is_loanable", e.target.checked)} />

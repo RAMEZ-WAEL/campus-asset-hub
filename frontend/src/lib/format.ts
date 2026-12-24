@@ -28,9 +28,10 @@ export function relativeTo(value: string, now: Date = new Date()): string {
   return rtf.format(Math.round(diffMs / 86_400_000), "day");
 }
 
-/** `<input type="datetime-local">` value (local time) → ISO string with offset. */
-export function localInputToIso(value: string): string {
-  return new Date(value).toISOString();
+/** `<input type="datetime-local">` value (local time) → ISO string with offset, or null when it is empty. */
+export function localInputToIso(value: string): string | null {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 /** Date → value for `<input type="datetime-local">` in local time. */
@@ -116,6 +117,7 @@ export function humanizeAction(action: string): string {
   const [entity = "", verb = ""] = action.split(".");
   const nouns: Record<string, string> = {
     asset: "Asset",
+    category: "Category",
     reservation: "Reservation",
     loan: "Loan",
     maintenance: "Maintenance",

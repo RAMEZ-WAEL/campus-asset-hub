@@ -15,7 +15,6 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       "/api": { target: apiTarget, changeOrigin: false },
-      "/admin": { target: apiTarget, changeOrigin: false },
       "/static": { target: apiTarget, changeOrigin: false },
     },
   },

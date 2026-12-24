@@ -4,6 +4,7 @@ import { Link } from "react-router";
 
 import { maintenance } from "../api/endpoints";
 import type { MaintenanceStatus, Priority, Ticket } from "../api/types";
+import { useSession } from "../auth/session";
 import { NewTicketDialog } from "../components/Workflows";
 import { MaintenanceStatusBadge, PriorityBadge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -20,12 +21,13 @@ import {
   formatDateTime,
   formatMoney,
 } from "../lib/format";
-import { useUrlFilters } from "../lib/hooks";
+import { usePageFallback, useUrlFilters } from "../lib/hooks";
 
 const PAGE_SIZE = 20;
 
 export function MaintenancePage() {
-  const { values, page, set, setPage } = useUrlFilters(["is_open", "status", "priority", "ticket"] as const);
+  const { isStaffAnywhere } = useSession();
+  const { values, page, set, update, setPage } = useUrlFilters(["is_open", "status", "priority", "ticket"] as const, ["ticket"]);
   const [newOpen, setNewOpen] = useState(false);
   const isOpen = values.is_open === "" && !values.status ? "true" : values.is_open;
   const params = {
@@ -37,6 +39,7 @@ export function MaintenancePage() {
     page_size: PAGE_SIZE,
   };
   const list = useQuery({ queryKey: ["maintenance", params], queryFn: () => maintenance.list(params), placeholderData: keepPreviousData });
+  const steppingBack = usePageFallback(list.error, page, setPage);
   const selectedId = values.ticket ? Number(values.ticket) : null;
 
   const columns: Column<Ticket>[] = [
@@ -68,16 +71,13 @@ export function MaintenancePage() {
 
   return (
     <>
-      <PageHeader title="Maintenance" description="Repairs, calibrations and reported problems." actions={<Button onClick={() => setNewOpen(true)}>New ticket</Button>} />
+      <PageHeader title="Maintenance" description="Repairs, calibrations and reported problems." actions={<Button onClick={() => setNewOpen(true)}>{isStaffAnywhere ? "New ticket" : "Report a problem"}</Button>} />
       <Card padded={false}>
         <div className="flex flex-wrap items-end gap-3 border-b border-line p-4">
           <Field label="Show" className="w-40">
             <Select
               value={values.status ? "" : isOpen}
-              onChange={(e) => {
-                set("status", "");
-                set("is_open", e.target.value === "true" ? "" : e.target.value);
-              }}
+              onChange={(e) => update({ status: "", is_open: e.target.value === "true" ? "" : e.target.value })}
             >
               <option value="true">Open</option>
               <option value="false">Closed</option>
@@ -106,7 +106,7 @@ export function MaintenancePage() {
             </Select>
           </Field>
         </div>
-        {list.isLoading ? (
+        {list.isLoading || steppingBack ? (
           <Spinner label="Loading tickets" />
         ) : list.isError ? (
           <ErrorState error={list.error} onRetry={() => list.refetch()} />
@@ -141,6 +141,8 @@ function TicketDialog({ id, onClose }: { id: number; onClose: () => void }) {
       toast(`MT-${t.id} is now ${MAINTENANCE_STATUS_LABEL[t.status].toLowerCase()}.`);
       setNext("");
       setNote("");
+      setResolution("");
+      setCost("");
     },
   });
   const t = query.data;

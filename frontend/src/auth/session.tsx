@@ -2,14 +2,17 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ApiError, sessionEvents } from "../api/client";
-import { auth } from "../api/endpoints";
-import type { Me, Role } from "../api/types";
+import { auth, departments } from "../api/endpoints";
+import type { Department, Me, Role } from "../api/types";
 
 const RANK: Record<Role, number> = { borrower: 1, staff: 2, manager: 3 };
 
 export interface Session {
   user: Me | null;
   loading: boolean;
+  /** Set when the server could not tell who is signed in (not when nobody is). */
+  error: unknown;
+  retry: () => void;
   expired: boolean;
   login: (username: string, password: string) => Promise<Me>;
   logout: () => Promise<void>;
@@ -83,6 +86,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return {
       user,
       loading: meQuery.isLoading,
+      error: meQuery.error instanceof ApiError && meQuery.error.status === 401 ? null : meQuery.error,
+      retry: () => void meQuery.refetch(),
       expired,
       login,
       logout,
@@ -93,9 +98,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       isStaffAnywhere: isAdmin || departmentsWith("staff").length > 0,
       isManagerAnywhere: isAdmin || departmentsWith("manager").length > 0,
     };
-  }, [user, meQuery.isLoading, expired, login, logout]);
+  }, [user, meQuery, expired, login, logout]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+/**
+ * Active departments where the user holds at least `minRole`. Read from the
+ * server rather than from the memberships, because a system administrator can
+ * act everywhere without belonging to any department.
+ */
+export function useDepartments(minRole: Role): Department[] {
+  const { can } = useSession();
+  const query = useQuery({ queryKey: ["departments"], queryFn: () => departments.list() });
+  return (query.data?.results ?? []).filter((d) => d.is_active && can(d.id, minRole));
 }
 
 export function useSession(): Session {

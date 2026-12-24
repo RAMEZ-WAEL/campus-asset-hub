@@ -113,11 +113,9 @@ export type AssetInput = Partial<
     | "inventory_tag"
     | "name"
     | "description"
-    | "category"
     | "manufacturer"
     | "model_number"
     | "serial_number"
-    | "department"
     | "building"
     | "room"
     | "purchase_date"
@@ -127,7 +125,11 @@ export type AssetInput = Partial<
     | "is_loanable"
     | "notes"
   >
->;
+> & {
+  /** Null when nothing is chosen yet; the server answers with a field error. */
+  category?: number | null;
+  department?: number | null;
+};
 
 export interface AssetRef {
   id: number;
