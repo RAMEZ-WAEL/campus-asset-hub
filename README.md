@@ -87,7 +87,7 @@ All authorization decisions go through `apps/organization/access.py`.
 
 | Layer | Choice |
 |---|---|
-| Backend | Python 3.12, Django 5.2 LTS, DRF 3.17, drf-spectacular (OpenAPI 3), django-filter, psycopg 3, Celery 5.5, Redis 7, gunicorn, WhiteNoise |
+| Backend | Python 3.12, Django 5.2 LTS, DRF 3.18, drf-spectacular (OpenAPI 3), django-filter, psycopg 3, Celery 5.5, Redis 7, gunicorn, WhiteNoise |
 | Database | PostgreSQL 16 (`btree_gist`, range types, exclusion and partial unique constraints, triggers) |
 | Frontend | React 19, TypeScript 5.9 (strict), Vite 7, React Router 7, TanStack Query 5, Tailwind CSS 4, a small accessible component set |
 | Tests | pytest + pytest-django (on PostgreSQL), Vitest + Testing Library, Playwright + axe-core |

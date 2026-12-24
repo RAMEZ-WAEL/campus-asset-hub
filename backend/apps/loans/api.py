@@ -52,6 +52,9 @@ class LoanSerializer(serializers.ModelSerializer):
             "return_notes",
             "can_manage",
         ]
+        # The service checks "one active loan per asset" under a row lock and answers 409 `already_loaned`.
+        # DRF 3.18 would derive a validator from the same constraint and answer 400 before it runs.
+        validators = []
         read_only_fields = ["status", "issued_at", "closed_at", "return_condition", "return_notes"]
 
     def validate_asset(self, asset):

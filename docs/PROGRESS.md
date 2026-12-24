@@ -6,7 +6,10 @@ Newest entry first. Each entry: what was done, commands run, results, known issu
 
 - README: demo recording, how the project was built, copyright notice. Local machine paths removed from the docs.
 - `frontend/e2e/capture-screenshots.mjs` now captures at 2x (3x for the phone view), and all screenshots were retaken.
-- Checks: backend 142 passed, frontend 22 passed, `tsc`, `eslint` and `ruff` clean.
+- Dependencies moved to patched releases (Django 5.2.20, DRF 3.18.2, sqlparse 0.6.1, React Router 7.18.8). DRF 3.18 derives
+  a validator from the "one active loan" constraint and answered 400 instead of 409; the loan serializer now leaves that
+  check to the service. `pip-audit` and `npm audit --omit=dev`: 0 known vulnerabilities.
+- Checks after the upgrade: backend 142 passed, frontend 22 passed, `tsc`, `eslint` and `ruff` clean.
 
 ## 2026-10-22 ~19:00: Release audit
 
