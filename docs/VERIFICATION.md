@@ -108,3 +108,4 @@ and `frontend/src/lib/hooks.test.tsx` (F).
 | R19 | Closed mobile menu reachable by keyboard, tabs without arrow keys, same page title everywhere | Accessibility | Fixed | E, F |
 | R20 | Exported CSV had no byte order mark | Excel showed non-English names as garbage | Added; the importer accepts both | B |
 | R21 | The accessibility test for `/admin` was checking Django's own login page | A check that proved nothing | It now requires the application's page, and covers 14 screens | E |
+| R22 | Lists sorted by a column with equal values (many laptops share a name) had no fixed order | Two pages could repeat one asset and skip another | Every ordering ends with the id; empty values come last in both directions | B |

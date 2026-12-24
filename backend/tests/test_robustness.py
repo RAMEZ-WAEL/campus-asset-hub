@@ -362,3 +362,30 @@ def test_export_opens_correctly_in_excel_and_can_be_imported_again(client_for, m
     raw = b"".join(client_for("eng_staff").get("/api/v1/assets/export/").streaming_content)
     assert raw.startswith(b"\xef\xbb\xbf")
     assert "Işık ölçer — مقياس" in raw.decode("utf-8-sig")
+
+
+# --- pagination -------------------------------------------------------------
+
+
+def test_pages_do_not_repeat_or_skip_assets_that_sort_equal(client_for, make_asset, depts, category):
+    Asset.objects.bulk_create(
+        Asset(inventory_tag=f"P-{n:03d}", name="Dell Latitude 7440", category=category, department=depts["eng"])
+        for n in range(60)
+    )
+    client = client_for("eng_staff")
+    for ordering in ("name", "-name", "status", "warranty_expires"):
+        seen = []
+        for page in (1, 2, 3):
+            body = client.get("/api/v1/assets/", {"ordering": ordering, "page_size": 20, "page": page}).data
+            seen += [a["id"] for a in body["results"]]
+        assert len(set(seen)) == 60, ordering
+        assert seen == sorted(seen, reverse=ordering.startswith("-")), ordering
+
+
+def test_assets_without_a_warranty_come_last_in_both_directions(client_for, make_asset):
+    for expires in (dt.date(2028, 1, 1), None, dt.date(2027, 1, 1)):
+        make_asset(warranty_expires=expires)
+    client = client_for("eng_staff")
+    for ordering, last in (("warranty_expires", None), ("-warranty_expires", None)):
+        rows = client.get("/api/v1/assets/", {"ordering": ordering}).data["results"]
+        assert rows[-1]["warranty_expires"] is last, ordering

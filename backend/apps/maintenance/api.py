@@ -3,13 +3,13 @@ from django.db.models import Case, IntegerField, Q, Value, When
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
-from rest_framework.filters import OrderingFilter, SearchFilter
+from rest_framework.filters import SearchFilter
 from rest_framework.response import Response
 
 from apps.accounts.api import UserSummarySerializer
 from apps.accounts.models import User
 from apps.assets.models import Asset
-from apps.common.filters import FilterBackend, FilterSet
+from apps.common.filters import FilterBackend, FilterSet, StableOrderingFilter
 from apps.organization import access
 from apps.organization.models import MembershipRole
 from apps.reservations.api import AssetRefSerializer
@@ -131,16 +131,18 @@ class TicketFilter(FilterSet):
         return qs.filter(status__in=OPEN_STATUSES) if value else qs.exclude(status__in=OPEN_STATUSES)
 
 
-class SeverityOrderingFilter(OrderingFilter):
+class SeverityOrderingFilter(StableOrderingFilter):
     """``ordering=priority`` means severity; the stored words would sort alphabetically."""
 
-    def filter_queryset(self, request, queryset, view):
-        ordering = self.get_ordering(request, queryset, view) or ()
-        if any(term.lstrip("-") == "priority" for term in ordering):
-            rank = [When(priority=value, then=Value(i)) for i, value in enumerate(MaintenancePriority.values)]
-            queryset = queryset.annotate(severity=Case(*rank, output_field=IntegerField()))
-            ordering = [term.replace("priority", "severity") for term in ordering]
-        return queryset.order_by(*ordering) if ordering else queryset
+    SEVERITY = Case(
+        *(When(priority=value, then=Value(rank)) for rank, value in enumerate(MaintenancePriority.values)),
+        output_field=IntegerField(),
+    )
+
+    def term(self, model, term: str):
+        if term.lstrip("-") == "priority":
+            return self.SEVERITY.desc() if term.startswith("-") else self.SEVERITY.asc()
+        return super().term(model, term)
 
 
 class TicketViewSet(
