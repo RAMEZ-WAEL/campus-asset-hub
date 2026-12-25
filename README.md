@@ -1,5 +1,7 @@
 # Campus Asset Hub
 
+[![CI](https://github.com/RAMEZ-WAEL/campus-asset-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/RAMEZ-WAEL/campus-asset-hub/actions/workflows/ci.yml)
+
 Equipment inventory, reservations, loans and maintenance for university departments, with a full audit trail.
 
 ![Dashboard](docs/screenshots/dashboard.png)
@@ -21,6 +23,8 @@ Campus Asset Hub is a full-stack web application for that lifecycle:
 * **Departments and roles**: each department sees only its own equipment; borrowers, staff, managers and system admins have distinct rights.
 * **Audit trail**: append-only, enforced down to a database trigger.
 
+**At a glance:** 250 automated tests on every push, 34 of them in a real browser · 14,063 generated API requests without a server error · 91 % backend line coverage.
+
 This is a portfolio project. It has not been deployed for real users.
 
 <details>
@@ -37,6 +41,16 @@ Dazu kommen Tests für Berechtigungen und Abteilungsisolation, Playwright-End-to
 Die Belege zu allen Prüfungen stehen in [docs/VERIFICATION.md](docs/VERIFICATION.md).
 
 </details>
+
+## Three bugs worth reading about
+
+**Two correct features that deadlocked together.** Approving a reservation locked the reservation and then the asset. Issuing a loan locked them the other way round. Each worked alone, and PostgreSQL stopped one of them when both ran at the same moment. Every path now locks the asset first.
+
+**A reminder that could disappear.** A reminder was marked as sent before the mail went out, so that it could not go out twice. One mail error then lost it for good and stopped the rest of the run. Now the mark is taken back on failure, the other reminders continue, and the next run tries again.
+
+**Pages that skipped rows.** Many laptops share one name. Sorted by name, their order was not defined, so page 2 could repeat an asset from page 1 and never show another. Every sort order now ends with the id.
+
+All 22 findings of that review, each with the test that failed first, are in [docs/VERIFICATION.md](docs/VERIFICATION.md#robustness-review-2026-12-24).
 
 ## Features
 
@@ -183,7 +197,7 @@ See [docs/DECISIONS.md](docs/DECISIONS.md). In short:
 ```
 backend/   Django project (config/, apps/*, tests/, conftest.py)
 frontend/  React SPA (src/, e2e/ Playwright specs, nginx.conf, Dockerfile)
-docs/      plan, progress log, decisions, runbook, security, OpenAPI schema, screenshots
+docs/      plan, changelog, decisions, runbook, security, OpenAPI schema, screenshots
 ```
 
 ## How this was built

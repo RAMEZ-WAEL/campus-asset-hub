@@ -130,7 +130,7 @@ nginx passes both through, so Django sees the request as secure and doesn't redi
 
 ## 9. Resuming interrupted work
 
-1. Read `docs/PROGRESS.md` (newest entry first): it names the next task.
+1. Read `docs/CHANGELOG.md` and the open issues.
 2. `git status && git log --oneline -5`.
 3. `docker compose ps`, then `make infra` if needed.
 4. Re-run the relevant gate from §3. Don't assume earlier work passed without re-running it.

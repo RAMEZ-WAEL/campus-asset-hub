@@ -34,7 +34,7 @@ Frontend: React 19 + TypeScript strict + Vite, React Router, TanStack Query, Tai
 |---|---|---|
 | A | Environment inspection, plan, docs, skills | done |
 | B | Backend foundation, Compose, settings, lint/test tooling | done |
-| C | Models, services, APIs, permissions, audit, CSV, Celery, backend tests | done (see PROGRESS) |
+| C | Models, services, APIs, permissions, audit, CSV, Celery, backend tests | done |
 | D | Frontend: auth, layout, dashboard, inventory, reservations, loans, maintenance, audit, import/export, admin | done |
 | E | Playwright E2E, independent security review, axe a11y checks, fixes | done |
 | F | CI, README, screenshots, final verification report | done (CI not executed: no push) |
