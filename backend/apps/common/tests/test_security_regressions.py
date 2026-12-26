@@ -1,4 +1,4 @@
-"""Regression tests for findings from the independent security review (docs/SECURITY.md)."""
+"""Regression tests for findings from the security review (docs/SECURITY.md)."""
 
 import datetime as dt
 

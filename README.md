@@ -13,8 +13,8 @@ Equipment inventory, reservations, loans and maintenance for university departme
 ## The problem
 
 University IT desks, labs and media centers lend out laptops, cameras, projectors and lab instruments, often tracked in spreadsheets.
-That leads to double bookings, items that are "somewhere", nobody knowing an oscilloscope is out for calibration, and no record of who changed what.
-Campus Asset Hub is a full-stack web application for that lifecycle:
+Then two people book the same camera, nobody knows that the oscilloscope is out for calibration, and there is no record of who changed what.
+Campus Asset Hub is a web application that handles this:
 
 * **Inventory**: tags, serials, locations, warranty, custodians, operational status, CSV import/export.
 * **Reservations**: request → approve/reject → check out. **PostgreSQL itself refuses overlapping bookings.**
@@ -42,9 +42,9 @@ Die Belege zu allen Prüfungen stehen in [docs/VERIFICATION.md](docs/VERIFICATIO
 
 </details>
 
-## Three bugs worth reading about
+## Three bugs from the last review
 
-**Two correct features that deadlocked together.** Approving a reservation locked the reservation and then the asset. Issuing a loan locked them the other way round. Each worked alone, and PostgreSQL stopped one of them when both ran at the same moment. Every path now locks the asset first.
+**A deadlock between approving and issuing.** Approving a reservation locked the reservation and then the asset. Issuing a loan locked them the other way round. Each worked alone, and PostgreSQL stopped one of them when both ran at the same moment. Every path now locks the asset first.
 
 **A reminder that could disappear.** A reminder was marked as sent before the mail went out, so that it could not go out twice. One mail error then lost it for good and stopped the rest of the run. Now the mark is taken back on failure, the other reminders continue, and the next run tries again.
 
@@ -169,7 +169,7 @@ Lists support `?search=`, `?ordering=`, `?page=` / `?page_size=` (max 100), and 
 
 Session cookies (HttpOnly, SameSite, Secure in prod) with CSRF on every unsafe request, including login. Login is throttled. RBAC is scoped by department through one module; out-of-scope objects return 404.
 State fields are read-only in serializers. Uploads have strict size and format limits, exports are formula-safe, and errors never leak internals.
-Production settings refuse to start with a weak secret. The threat model, role matrix, the independent review and its fixes, and residual risks are in **[docs/SECURITY.md](docs/SECURITY.md)**.
+Production settings refuse to start with a weak secret. The threat model, role matrix, the security review and its fixes, and residual risks are in **[docs/SECURITY.md](docs/SECURITY.md)**.
 
 ## Key decisions
 
@@ -199,11 +199,6 @@ backend/   Django project (config/, apps/*, tests/, conftest.py)
 frontend/  React SPA (src/, e2e/ Playwright specs, nginx.conf, Dockerfile)
 docs/      plan, changelog, decisions, runbook, security, OpenAPI schema, screenshots
 ```
-
-## How this was built
-
-
-The design decisions, the review findings and the checks are written down in [docs](docs/), so you can judge the result yourself.
 
 ## Copyright
 

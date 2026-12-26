@@ -32,11 +32,11 @@ Frontend: React 19 + TypeScript strict + Vite, React Router, TanStack Query, Tai
 
 | Phase | Scope | Status |
 |---|---|---|
-| A | Environment inspection, plan, docs, skills | done |
+| A | Environment inspection, plan, docs | done |
 | B | Backend foundation, Compose, settings, lint/test tooling | done |
 | C | Models, services, APIs, permissions, audit, CSV, Celery, backend tests | done |
 | D | Frontend: auth, layout, dashboard, inventory, reservations, loans, maintenance, audit, import/export, admin | done |
-| E | Playwright E2E, independent security review, axe a11y checks, fixes | done |
+| E | Playwright E2E, security review, axe a11y checks, fixes | done |
 | F | CI, README, screenshots, final verification report | done (CI not executed: no push) |
 
 ## Acceptance checklist
@@ -61,4 +61,5 @@ Engineering
 - [x] Security review documented
 
 Delivery
+- [x] README, RUNBOOK, SECURITY, DECISIONS, CHANGELOG
 - [x] `../design` untouched (verified by `git -C ../design status`)

@@ -4,7 +4,7 @@ Release audit of 2026-10-22 (local machine: Linux, Docker 29.9, Compose 5.6, Pyt
 Every row lists a command that was **actually run** during the audit and its observed result.
 **PASS** = executed and succeeded · **FAIL** = executed and found a defect (fixed defects are listed separately below) · **BLOCKED** = could not be run here · **NOT RUN** = no suitable check was executed.
 
-Commits audited: `3635eaf` (start) → fixes in `71e84eb` and the commit that adds this file.
+Commits audited: `d986811` (start) → fixes in `2fcb2c4` and the commit that adds this file.
 
 ## Results (final state)
 

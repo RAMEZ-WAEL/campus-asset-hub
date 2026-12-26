@@ -68,9 +68,9 @@ Browser (untrusted) ──HTTPS──► reverse proxy / Vite proxy ──► Dj
 ## Production configuration
 `config.settings.prod`: DEBUG off, `SECRET_KEY` ≥ 40 chars required, secure cookies, `SECURE_SSL_REDIRECT`, HSTS (1 year), proxy SSL header, WhiteNoise static files, restrictive `ALLOWED_HOSTS` from env. Ports in Compose bind to 127.0.0.1 only.
 
-## Independent review (2026-10-22)
+## Security review (2026-10-22)
 
-A separate read-only reviewer audited the backend against this document. It found no high-severity issues. Every medium and low finding was fixed and has a regression test in `backend/apps/common/tests/test_security_regressions.py`:
+The backend was checked against this document in a separate read-only pass, which found no high-severity issues. Every medium and low finding was fixed and has a regression test in `backend/apps/common/tests/test_security_regressions.py`:
 
 | # | Finding | Fix |
 |---|---|---|
