@@ -55,7 +55,7 @@ Browser (untrusted) ──HTTPS──► reverse proxy / Vite proxy ──► Dj
 | Filter widening (`?department=<other>`) | Filters apply *after* scoping | `test_filter_by_foreign_department_returns_nothing`, `test_dashboard_department_filter_cannot_widen_scope` |
 | Role escalation via memberships | Managers can't grant/alter manager role or own membership | `apps/organization/tests/test_memberships.py` |
 | Mass assignment (status, requester, issued_by) | Read-only serializer fields; state changes only via service actions | `test_status_cannot_be_mass_assigned`, `test_requester_cannot_be_spoofed`, `test_borrower_cannot_be_spoofed_into_issued_by` |
-| Reservation manipulation / double booking | Exclusion constraint + transactions + row locks; self-approval blocked | `test_database_constraint_blocks_overlap_without_service`, `tests/test_concurrency.py` |
+| Reservation manipulation / double booking | Exclusion constraint + transactions + row locks; self-approval blocked for everyone except a system administrator | `test_database_constraint_blocks_overlap_without_service`, `tests/test_concurrency.py` |
 | Double check-out | Partial unique index + asset row lock | `test_concurrent_loans_for_same_asset_only_one_wins` |
 | Audit tampering | Model guards, read-only API, DB trigger | `apps/audit/tests/test_audit.py` |
 | Malicious CSV upload | 2 MB cap (read limit+1 bytes only), 5 000 rows, UTF-8 only, binary sniff, header allow-list, all-or-nothing, manager-only, throttled | `apps/transfers/tests/test_csv.py` |

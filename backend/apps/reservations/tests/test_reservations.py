@@ -163,6 +163,16 @@ def test_borrower_cannot_review_and_staff_cannot_self_approve(client_for, make_a
     assert client_for("eng_staff2").post(f"/api/v1/reservations/{own}/approve/").status_code == 200
 
 
+def test_system_admin_may_approve_own_reservation_and_it_is_audited(client_for, make_asset):
+    """The one exception to the rule above. It is deliberate, so it has to stay visible in the audit trail."""
+    from apps.audit.models import AuditEvent
+
+    rid = reserve(client_for("admin"), make_asset(), 24, 26).data["id"]
+    assert client_for("admin").post(f"/api/v1/reservations/{rid}/approve/").status_code == 200
+    event = AuditEvent.objects.get(action="reservation.approved", entity_id=str(rid))
+    assert event.actor.username == "admin"
+
+
 def test_other_department_staff_cannot_see_or_decide(client_for, make_asset):
     rid = reserve(client_for("eng_borrower"), make_asset(), 24, 26).data["id"]
     assert client_for("lib_staff").get(f"/api/v1/reservations/{rid}/").status_code == 404

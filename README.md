@@ -58,7 +58,7 @@ All 22 findings of that review, each with the test that failed first, are in [do
 |---|---|
 | Dashboard | Live counts (assets by status, available, active, overdue and due-soon loans, pending and upcoming reservations, open maintenance by priority, recent activity). Borrowers get a personal view. |
 | Inventory | Search (tag, name, serial, model, room), filter (department, category, status, availability), sort, paginate, create/edit with field validation, retire/dispose/reinstate/mark lost (managers), per-asset schedule and history. |
-| Reservations | Request with a purpose and a time window; staff approve or reject (with a reason) from a department queue; requesters cancel; nobody approves their own; check out directly from an approved reservation. |
+| Reservations | Request with a purpose and a time window; staff approve or reject (with a reason) from a department queue; requesters cancel; staff and managers cannot approve their own (a system administrator can, and the audit trail shows it); check out directly from an approved reservation. |
 | Loans | Issue to department members; return with condition (a *damaged* return opens a maintenance ticket automatically); extend; managers mark lost; overdue flag and filter. |
 | Maintenance | Borrowers report problems. Staff triage, assign, track progress (open → in progress ⇄ on hold → resolved / cancelled), record cost and resolution, with full status history. |
 | Audit | Every state change, import, export, membership change and sign-in, with before/after values. Read-only for everyone, including admins. |
